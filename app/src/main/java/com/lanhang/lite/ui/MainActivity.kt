@@ -420,6 +420,7 @@ class MainActivity : AppCompatActivity() {
      */
     fun openGradesFromSettings() {
         val fm = supportFragmentManager
+        setBottomNavVisible(false)
         val g = gradesFragment ?: com.lanhang.lite.grades.GradesFragment().also {
             gradesFragment = it
             fm.beginTransaction().add(R.id.fragmentContainer, it, TAG_GRADES).commitNow()
@@ -559,9 +560,6 @@ class MainActivity : AppCompatActivity() {
 
     // ------------------------------------------------------------------ 底栏显隐
 
-    /** 「底栏该显示」的当前意图：淡出动画结束回调要读它，防止刚藏好又被要求显示时误设 GONE */
-    private var bottomNavWanted = true
-
     /**
      * 当前生效的底栏 View。
      *
@@ -583,42 +581,25 @@ class MainActivity : AppCompatActivity() {
      * 判定放在这两个 toolbar 方法里而不是设置页里，是因为「切 Tab 离开设置页」「系统返回键退回目录」
      * 「亮暗主题 recreate 后恢复」都要跟着变 —— 这些路径本来就都会经过它们。
      *
-     * 用淡出而非直接 GONE：底栏是液态玻璃浮层，硬切会在屏幕底部闪一下。
-     * 动画途中被要求反向时先 cancel（ViewPropertyAnimator 取消不执行 withEndAction），
-     * 再由新动画接管透明度，不会卡在半透明或残留 GONE。
+     * 收起时直接 GONE：二级页内容开始转场前就移除底栏，避免内容已切换后底栏还停留/渐隐。
+     * 放回主 Tab 时保留淡入效果。
      */
     fun setBottomNavVisible(visible: Boolean) {
-        bottomNavWanted = visible
         val nav = activeBottomBar()
         nav.animate().cancel()
-        if (visible) {
-            if (nav.visibility == View.VISIBLE && nav.alpha >= 1f) return
-            nav.visibility = View.VISIBLE
-            nav.alpha = 0f
-            nav.animate()
-                .alpha(1f)
-                .setDuration(Motion.duration(this, R.integer.motion_short4))
-                .setInterpolator(Motion.emphasizedDecelerate(this))
-                .start()
-        } else {
-            if (nav.visibility != View.VISIBLE) return
-            // 还没真正显形（alpha 0）就要求收起：直接 GONE。
-            // 这种情况出现在 recreate 后 —— 布局里底栏默认 gone，showToolbarMain 先把 alpha 置 0
-            // 起一段淡入，紧接着 showToolbarSub 又要收起；不短路的话这里会空跑一段 100ms 的
-            // "0 → 0" 动画，期间底栏虽然透明却仍是 VISIBLE，会隔着它吞掉底部的触摸。
-            if (nav.alpha <= 0f) {
-                nav.visibility = View.GONE
-                return
-            }
-            nav.animate()
-                .alpha(0f)
-                .setDuration(Motion.duration(this, R.integer.motion_short2))
-                .setInterpolator(Motion.emphasizedAccelerate(this))
-                .withEndAction {
-                    if (!bottomNavWanted) nav.visibility = View.GONE
-                }
-                .start()
+        if (!visible) {
+            nav.visibility = View.GONE
+            nav.alpha = 1f
+            return
         }
+        if (nav.visibility == View.VISIBLE && nav.alpha >= 1f) return
+        nav.visibility = View.VISIBLE
+        nav.alpha = 0f
+        nav.animate()
+            .alpha(1f)
+            .setDuration(Motion.duration(this, R.integer.motion_short4))
+            .setInterpolator(Motion.emphasizedDecelerate(this))
+            .start()
     }
 
     /** 常规页顶栏：M3 surface 底 + onSurface 前景，状态栏图标跟随系统明暗 */

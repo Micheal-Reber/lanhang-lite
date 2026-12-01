@@ -22,7 +22,7 @@
     android:paddingBottom="@dimen/content_padding_bottom_bare">
 
     <com.google.android.material.card.MaterialCardView
-        style="@style/Widget.Lanhang.Card"
+        style="@style/Widget.Lanhang.Card.Large"
         android:layout_width="match_parent"
         android:layout_height="wrap_content">
 

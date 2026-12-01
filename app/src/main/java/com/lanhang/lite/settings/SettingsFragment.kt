@@ -83,12 +83,6 @@ class SettingsFragment : Fragment() {
     private var _binding: FragmentSettingsBinding? = null
     private val binding get() = _binding!!
 
-    private val themeOptions = listOf(
-        "light" to R.string.settings_theme_light,
-        "dark" to R.string.settings_theme_dark,
-        "system" to R.string.settings_theme_system
-    )
-
     /** null = 目录页；PAGE_* = 当前二级页 */
     private var detailPage: Int? = null
 
@@ -375,7 +369,6 @@ class SettingsFragment : Fragment() {
     override fun onResume() {
         super.onResume()
         syncToolbar()
-        refreshThemeSummary()
         refreshBackgroundSummary()
         // 从过滤设置页返回时档位/词数可能变了，摘要跟着刷
         refreshMomentsFilterSummary()
@@ -546,6 +539,7 @@ class SettingsFragment : Fragment() {
         // 目录页 ↔ 二级页是同级目的地切换，走 M3 fade-through（与 Tab 切换同一套）。
         // 宿主取 fragment 根：两个 NestedScrollView 都是它的子视图，整体淡出→换页→整体淡入；
         // 根与 activity_main 背景同为 ?attr/colorSurface，淡透时露出的是同一个色，不会闪。
+        (activity as? MainActivity)?.setBottomNavVisible(false)
         if (animate) {
             val root = _binding?.root ?: return
             Motion.fadeThrough(requireContext(), root) { applyDetail(page, syncToolbar) }
@@ -632,8 +626,22 @@ class SettingsFragment : Fragment() {
     private fun setupDetail(page: Int, root: View) {
         when (page) {
             PAGE_APPEARANCE -> {
-                root.findViewById<TextView>(R.id.tvThemeSummary).text = currentThemeLabel()
-                root.findViewById<View>(R.id.rowTheme).setOnClickListener { showThemeDialog() }
+                val darkModeSwitch =
+                    root.findViewById<com.google.android.material.materialswitch.MaterialSwitch>(
+                        R.id.switchDarkMode
+                    )
+                darkModeSwitch.isChecked = isDarkThemeActive()
+                darkModeSwitch.setOnCheckedChangeListener { _, checked ->
+                    val mode = if (checked) "dark" else "light"
+                    if (mode != Session.themeMode) {
+                        Session.themeMode = mode
+                        applyTheme(mode)
+                    }
+                }
+                root.findViewById<View>(R.id.rowTheme).setOnClickListener {
+                    darkModeSwitch.toggle()
+                }
+
                 // Material You（2026-12-01）：Android 12 以下系统不产出调色板，整行（含分隔线）隐藏
                 val materialYouSupported = com.lanhang.lite.core.MaterialYou.isSupported(requireContext())
                 root.findViewById<View>(R.id.rowMaterialYou).isVisible = materialYouSupported
@@ -652,7 +660,30 @@ class SettingsFragment : Fragment() {
                         val app = requireActivity().application as? com.lanhang.lite.App
                         app?.recreateCurrent(requireActivity())
                     }
+                    root.findViewById<View>(R.id.rowMaterialYou).setOnClickListener {
+                        youSwitch.toggle()
+                    }
                 }
+
+                val bottomBarSwitch =
+                    root.findViewById<com.google.android.material.materialswitch.MaterialSwitch>(
+                        R.id.switchBottomBar
+                    )
+                bottomBarSwitch.isChecked =
+                    BottomBarPrefs.current(requireContext()) == BottomBarStyle.NATIVE
+                root.findViewById<TextView>(R.id.tvBottomBarSummary).text =
+                    getString(BottomBarPrefs.current(requireContext()).labelRes)
+                bottomBarSwitch.setOnCheckedChangeListener { _, checked ->
+                    val style = if (checked) BottomBarStyle.NATIVE else BottomBarStyle.GLASS
+                    if (style != BottomBarPrefs.current(requireContext())) {
+                        BottomBarPrefs.set(requireContext(), style)
+                        requireActivity().recreate()
+                    }
+                }
+                root.findViewById<View>(R.id.rowBottomBar).setOnClickListener {
+                    bottomBarSwitch.toggle()
+                }
+
                 root.findViewById<TextView>(R.id.tvScheduleBackgroundSummary).text =
                     ScheduleBackdrop.summary(requireContext())
                 root.findViewById<View>(R.id.rowScheduleBackground).setOnClickListener {
@@ -663,10 +694,6 @@ class SettingsFragment : Fragment() {
                 root.findViewById<TextView>(R.id.tvLanguageSummary).text = currentLanguageLabel()
                 root.findViewById<View>(R.id.rowLanguage)
                     .setOnClickListener { showLanguageDialog() }
-                // 底栏形态（2026-11-02）：液态玻璃 / 原生 Material3 底栏
-                root.findViewById<TextView>(R.id.tvBottomBarSummary).text = currentBottomBarLabel()
-                root.findViewById<View>(R.id.rowBottomBar)
-                    .setOnClickListener { showBottomBarDialog() }
             }
             PAGE_TOOLS -> {
                 root.findViewById<View>(R.id.exportScheduleButton)
@@ -788,68 +815,6 @@ class SettingsFragment : Fragment() {
         }
     }
 
-    private fun showThemeDialog() {
-        val labels = themeOptions.map { getString(it.second) }.toTypedArray()
-        val checked = themeOptions.indexOfFirst { it.first == Session.themeMode }.coerceAtLeast(0)
-        MaterialAlertDialogBuilder(requireContext())
-            .setTitle(R.string.settings_theme_title)
-            .setSingleChoiceItems(labels, checked) { dialog, which ->
-                val mode = themeOptions[which].first
-                dialog.dismiss()
-                if (mode != Session.themeMode) {
-                    Session.themeMode = mode
-                    applyTheme(mode)
-                    // 换模式一般会 recreate（重建后 setupDetail 会重填），但「浅色 ↔ 跟随系统」
-                    // 在系统本身就是浅色时 AppCompatDelegate 不一定重建，所以这里显式刷一次
-                    refreshThemeSummary()
-                }
-            }
-            .setNegativeButton(R.string.schedule_export_cancel, null)
-            .show()
-    }
-
-    /** 当前主题档位的显示名：与「课表背景」「语言」两行的副标题同一口径 */
-    private fun currentThemeLabel(): String {
-        val label = themeOptions.firstOrNull { it.first == Session.themeMode }?.second
-            ?: R.string.settings_theme_system
-        return getString(label)
-    }
-
-    /** 「底栏」行副标题：当前选中的形态 */
-    private fun currentBottomBarLabel(): String =
-        getString(BottomBarPrefs.current(requireContext()).labelRes)
-
-    /**
-     * 底栏形态二选一。
-     *
-     * 定下来就 `recreate()`：底栏是在 `MainActivity.onCreate` 里一次性搭起来的
-     * （Compose 玻璃树 / BottomNavigationView 二选一，还带着 ViewBackdrop 采样器），
-     * 原地换 View 要先拆采样器再重建，比直接重建 Activity 风险大得多。
-     * 重建后设置页靠 `KEY_DETAIL` 自动回到外观页，用户不会掉到目录页。
-     */
-    private fun showBottomBarDialog() {
-        val options = BottomBarStyle.entries
-        val current = BottomBarPrefs.current(requireContext())
-        val labels = options.map { getString(it.labelRes) }.toTypedArray()
-        MaterialAlertDialogBuilder(requireContext())
-            .setTitle(R.string.settings_bottom_bar)
-            .setSingleChoiceItems(labels, options.indexOf(current).coerceAtLeast(0)) { dialog, which ->
-                val style = options[which]
-                dialog.dismiss()
-                if (style == current) return@setSingleChoiceItems
-                BottomBarPrefs.set(requireContext(), style)
-                requireActivity().recreate()
-            }
-            .setNegativeButton(R.string.schedule_export_cancel, null)
-            .show()
-    }
-
-    /** 二级页开着时刷新主题副标题（不在外观页时找不到这个 TextView，直接跳过） */
-    private fun refreshThemeSummary() {
-        val b = _binding ?: return
-        b.detailContainer.findViewById<TextView>(R.id.tvThemeSummary)?.text = currentThemeLabel()
-    }
-
     private fun applyTheme(mode: String) {
         AppCompatDelegate.setDefaultNightMode(
             when (mode) {
@@ -859,6 +824,16 @@ class SettingsFragment : Fragment() {
             }
         )
         context?.applicationContext?.let { ScheduleWidgetUpdater.updateAll(it) }
+    }
+
+    private fun isDarkThemeActive(): Boolean = when (Session.themeMode) {
+        "dark" -> true
+        "light" -> false
+        else -> {
+            val nightMask = resources.configuration.uiMode and
+                android.content.res.Configuration.UI_MODE_NIGHT_MASK
+            nightMask == android.content.res.Configuration.UI_MODE_NIGHT_YES
+        }
     }
 
     private fun currentLanguageLabel(): String =

@@ -24,7 +24,7 @@
             <!-- ==================== 总开关 ==================== -->
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/cardMaster"
-                style="@style/Widget.Lanhang.Card"
+                style="@style/Widget.Lanhang.Card.Large"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content">
 
@@ -93,7 +93,7 @@
             <!-- ==================== 每节课前提醒 ==================== -->
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/cardBefore"
-                style="@style/Widget.Lanhang.Card"
+                style="@style/Widget.Lanhang.Card.Large"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="@dimen/card_gap">
@@ -416,7 +416,7 @@
             <!-- ==================== 每日提醒 ==================== -->
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/cardDaily"
-                style="@style/Widget.Lanhang.Card"
+                style="@style/Widget.Lanhang.Card.Large"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="@dimen/card_gap">
@@ -661,7 +661,7 @@
             <!-- ==================== 上课自动勿扰 ==================== -->
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/cardDnd"
-                style="@style/Widget.Lanhang.Card"
+                style="@style/Widget.Lanhang.Card.Large"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="@dimen/card_gap">
@@ -716,7 +716,7 @@
             <!-- ==================== 权限与后台运行 ==================== -->
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/cardReliability"
-                style="@style/Widget.Lanhang.Card"
+                style="@style/Widget.Lanhang.Card.Large"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="@dimen/card_gap">

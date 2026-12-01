@@ -45,11 +45,10 @@ object MaterialYou {
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && DynamicColors.isDynamicColorAvailable()
 
     /**
-     * 用户是否开启。**默认开启**：支持动态色的机器上，Material 3 不跟壁纸取色才是反常的
-     * —— 用户 2026-12-01 反馈「明明是 M3 却没有 Material You」。
+     * 用户是否开启。默认关闭，由用户主动选择使用系统壁纸配色。
      */
     fun isEnabled(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_ENABLED, true)
+        prefs(context).getBoolean(KEY_ENABLED, false)
 
     fun setEnabled(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_ENABLED, enabled).apply()

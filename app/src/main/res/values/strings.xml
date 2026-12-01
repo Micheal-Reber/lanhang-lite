@@ -82,7 +82,8 @@
     <string name="settings_material_you">跟随系统壁纸取色</string>
     <string name="settings_material_you_summary">颜色取自系统壁纸与主题色（Android 12 及以上）</string>
     <string name="settings_material_you_hint">已切换，部分页面重新进入后生效</string>
-    <string name="settings_theme">主题模式</string>
+    <string name="settings_theme">暗色模式</string>
+    <string name="settings_theme_summary">切换深色/浅色主题</string>
     <string name="settings_about_app">关于</string>
     <string name="settings_account">当前账号</string>
     <string name="settings_account_meta_hint">查看学号、院系与联系方式</string>
@@ -354,10 +355,6 @@
     <string name="friend_add_failed">加好友失败（%1$s）</string>
     <string name="friend_delete_failed">删除好友失败（%1$s）</string>
     <string name="settings_footer">蓝航 Lite · 南昌航空大学第三方轻量客户端</string>
-    <string name="settings_theme_title">主题模式</string>
-    <string name="settings_theme_light">亮色</string>
-    <string name="settings_theme_dark">暗色</string>
-    <string name="settings_theme_system">跟随系统</string>
     <string name="schedule_export_title">导出课表</string>
     <string name="schedule_export_message">共 %1$d 门课程 · 第 %2$d-%3$d 周（整学期）\n可保存为 .ics 日历文件、.csv 表格，或直接分享文本。\nCSV 用的是学期实际周次，导入第三方课表 App 时请把「开学日期」设为第 1 周周一。</string>
     <string name="schedule_export_ics">保存日历文件（.ics）</string>
