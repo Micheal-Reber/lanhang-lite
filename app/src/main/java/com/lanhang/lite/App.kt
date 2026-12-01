@@ -11,6 +11,13 @@ import com.lanhang.lite.session.AppLanguage
 import com.lanhang.lite.session.Session
 
 class App : Application(), coil.ImageLoaderFactory {
+
+    /** 存活的 Activity：Material You 开关切换后要整体重建，否则只有新页面拿到新配色 */
+    private val liveActivities = java.util.WeakHashMap<android.app.Activity, Boolean>()
+
+    /** 每个 Activity 创建时对应的配色代数（见 MaterialYou.generation） */
+    private val activityGeneration = java.util.WeakHashMap<android.app.Activity, Int>()
+
     override fun onCreate() {
         super.onCreate()
         ApiClient.init(this)
@@ -65,6 +72,48 @@ class App : Application(), coil.ImageLoaderFactory {
         // 上课自动勿扰：同样按偏好校准（内部只排下一次上/下课两颗边界闹钟）
         com.lanhang.lite.reminder.ClassDndScheduler(this).syncFromPrefs()
 
+        // Material You 动态取色：在**视图充气之前**套 overlay（onActivityPreCreated），
+        // 晚了不生效。开关关着或系统 < 12 时 applyTo 内部直接返回，不影响原主题。
+        registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
+            override fun onActivityPreCreated(
+                activity: android.app.Activity,
+                savedInstanceState: android.os.Bundle?
+            ) {
+                com.lanhang.lite.core.MaterialYou.applyTo(activity)
+            }
+
+            override fun onActivityCreated(
+                activity: android.app.Activity,
+                savedInstanceState: android.os.Bundle?
+            ) {
+                liveActivities[activity] = true
+                activityGeneration[activity] = com.lanhang.lite.core.MaterialYou.generation
+            }
+
+            override fun onActivityDestroyed(activity: android.app.Activity) {
+                liveActivities.remove(activity)
+                activityGeneration.remove(activity)
+            }
+
+            override fun onActivityStarted(activity: android.app.Activity) = Unit
+
+            // 切回前台时如果配色代数变了（用户刚开关了 Material You）就重建自己 ——
+            // 比重建全部页面平滑，也不会在切换那一刻闪一下
+            override fun onActivityResumed(activity: android.app.Activity) {
+                val created = activityGeneration[activity] ?: return
+                if (created != com.lanhang.lite.core.MaterialYou.generation) {
+                    activityGeneration[activity] = com.lanhang.lite.core.MaterialYou.generation
+                    runCatching { activity.recreate() }
+                }
+            }
+            override fun onActivityPaused(activity: android.app.Activity) = Unit
+            override fun onActivityStopped(activity: android.app.Activity) = Unit
+            override fun onActivitySaveInstanceState(
+                activity: android.app.Activity,
+                outState: android.os.Bundle
+            ) = Unit
+        })
+
     }
 
     /**
@@ -85,6 +134,25 @@ class App : Application(), coil.ImageLoaderFactory {
                 androidx.core.os.LocaleListCompat.getEmptyLocaleList()
             )
         }
+    }
+
+    /**
+     * 重建所有存活的 Activity（Material You 开关切换后调用）。
+     *
+     * 主题/overlay 只在 Activity 创建时生效，不重建的话只有新打开的页面是新配色，
+     * 已打开的页面还是旧的 —— 那种半新半旧比不切换更难看。
+     */
+    fun recreateActivities() {
+        liveActivities.keys.toList().forEach { activity ->
+            runCatching { activity.recreate() }
+        }
+    }
+
+    /** 只重建当前这一个 Activity（切换配色时用，见 MaterialYou.generation 注释） */
+    fun recreateCurrent(activity: android.app.Activity) {
+        com.lanhang.lite.core.MaterialYou.bumpGeneration()
+        activityGeneration[activity] = com.lanhang.lite.core.MaterialYou.generation
+        runCatching { activity.recreate() }
     }
 
     private fun applyTheme() {

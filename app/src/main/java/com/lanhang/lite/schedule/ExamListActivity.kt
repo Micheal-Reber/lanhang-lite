@@ -6,6 +6,10 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
@@ -49,6 +53,16 @@ class ExamListActivity : AppCompatActivity() {
         setContentView(binding.root)
 
         binding.toolbar.setNavigationOnClickListener { finish() }
+        // 顶栏「从教务导入」：打开智慧教务（WebView），用户点到考试安排查询后按「导入本页考试」
+        binding.toolbar.inflateMenu(R.menu.menu_exam_list)
+        binding.toolbar.setOnMenuItemClickListener { item ->
+            if (item.itemId == R.id.action_exam_import) {
+                startImport()
+                true
+            } else {
+                false
+            }
+        }
 
         val baseBottom = binding.recycler.paddingBottom
         ViewCompat.setOnApplyWindowInsetsListener(binding.root) { _, insets ->
@@ -80,6 +94,28 @@ class ExamListActivity : AppCompatActivity() {
             LocalCourseEditSheet.RESULT_KEY,
             this,
         ) { _, _ -> load() }
+    }
+
+    /**
+     * 打开智慧教务导入考试。
+     *
+     * 令牌优先用应用级 token（`getAppToken`），拿不到再退 ldapToken —— 与「工作」Tab 里
+     * 点卡片打开 OA 页面同一套逻辑。两者都阻塞，必须放 IO。
+     */
+    private fun startImport() {
+        lifecycleScope.launch {
+            val token = withContext(Dispatchers.IO) {
+                runCatching { com.lanhang.lite.oa.OaApi.appToken(ExamImport.APP_ID) }.getOrNull()
+                    ?: runCatching { com.lanhang.lite.oa.OaApi.freshLdapToken() }.getOrNull()
+            }
+            com.lanhang.lite.ui.OaWebViewActivity.open(
+                this@ExamListActivity,
+                ExamImport.ENTRY_URL,
+                token,
+                getString(R.string.exam_import_title),
+                examImport = true
+            )
+        }
     }
 
     override fun onResume() {

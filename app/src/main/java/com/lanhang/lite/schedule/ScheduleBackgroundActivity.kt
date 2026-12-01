@@ -187,7 +187,7 @@ class ScheduleBackgroundActivity : AppCompatActivity() {
             val padding = (10 * density).toInt()
             thumb.setPadding(padding, padding, padding, padding)
             thumb.imageTintList = ColorStateList.valueOf(accentColor)
-            thumb.setImageResource(R.drawable.ic_photo)
+            thumb.setImageResource(R.drawable.ic_wallpaper)
         }
         binding.tvImageState.text = when {
             pendingImage != null -> getString(R.string.schedule_bg_image_pending)

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 「我的考试」顶栏：从智慧教务导入（2026-11-26） -->
+<menu xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+
+    <item
+        android:id="@+id/action_exam_import"
+        android:icon="@drawable/ic_cloud_download"
+        android:title="@string/exam_import_title"
+        app:showAsAction="ifRoom" />
+</menu>

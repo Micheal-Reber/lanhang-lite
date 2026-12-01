@@ -83,6 +83,9 @@
     <string name="id_card_error_encode">Failed to encode the QR code</string>
     <string name="id_card_tip">The ID code is dynamic and changes on every refresh. Do not share screenshots.</string>
     <string name="settings_appearance">Appearance</string>
+    <string name="settings_material_you">Use wallpaper colors</string>
+    <string name="settings_material_you_summary">Colors follow your wallpaper and system accent (Android 12+)</string>
+    <string name="settings_material_you_hint">Switched. Some screens update after you reopen them</string>
     <string name="settings_theme">Theme</string>
     <string name="settings_about_app">About</string>
     <string name="settings_account">Signed in as</string>
@@ -969,6 +972,12 @@
     <string name="local_exam_time_invalid">End time must be after start time</string>
     <string name="local_exam_entry_summary">%1$d upcoming</string>
     <string name="local_exam_entry_none">No exams yet</string>
+    <!-- Import exams from the academic system (2026-11-26) -->
+    <string name="exam_import_title">Import from academic system</string>
+    <string name="exam_import_action">Import exams on this page</string>
+    <string name="exam_import_empty">No exam table found. Tap “Search” on the page first</string>
+    <string name="exam_import_done">Imported %1$d exam(s)</string>
+    <string name="exam_import_none_new">No new exams to import</string>
     <string name="local_exam_list_title">My exams</string>
     <string name="local_exam_empty">No exams yet. Tap the button below to add one</string>
     <string name="local_exam_add">Add exam</string>

@@ -55,7 +55,7 @@
                 android:layout_height="48dp"
                 android:alpha="0.4"
                 android:contentDescription="@null"
-                android:src="@drawable/ic_person"
+                android:src="@drawable/ic_shield"
                 app:tint="?attr/colorOnSurfaceVariant" />
 
             <TextView

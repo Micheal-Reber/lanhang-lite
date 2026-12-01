@@ -281,7 +281,7 @@ class ScheduleFragment : Fragment() {
      */
     private fun updateViewSwitch() {
         btnViewSwitch.setIconResource(
-            if (showingGrid) R.drawable.ic_view_week else R.drawable.ic_view_grid
+            if (showingGrid) R.drawable.ic_view_week else R.drawable.ic_grid_view
         )
         btnViewSwitch.contentDescription = getString(
             if (showingGrid) R.string.schedule_switch_to_week else R.string.schedule_switch_to_grid

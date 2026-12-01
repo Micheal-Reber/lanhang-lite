@@ -28,7 +28,7 @@
         android:background="@drawable/bg_preview_button"
         android:contentDescription="@string/image_save"
         android:padding="10dp"
-        android:src="@drawable/ic_download"
+        android:src="@drawable/ic_save"
         app:tint="#FFFFFFFF" />
 
     <TextView

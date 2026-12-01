@@ -48,6 +48,15 @@
 
     <style name="Theme.LanhangLite" parent="Base.Theme.LanhangLite" />
 
+    <!--
+      Material You 动态取色 overlay（2026-12-01）。
+      用 DayNight 版：浅/深两套由 Activity 的 uiMode 决定，而 uiMode 已经被
+      AppCompatDelegate（设置里的「浅色/深色/跟随系统」）覆盖过，所以两者不会打架。
+      只由 MaterialYou.applyTo 在 Activity 创建前 applyStyle，不在主题里默认挂载 ——
+      否则关掉开关也退不回去。
+    -->
+    <style name="ThemeOverlay.Lanhang.DynamicColors" parent="ThemeOverlay.Material3.DynamicColors.DayNight" />
+
     <!-- 普通 Activity 的进入/退出都使用与设置页内切换相同的淡入淡出资源。 -->
     <style name="Animation.Lanhang.Window" parent="android:style/Animation.Activity">
         <item name="android:activityOpenEnterAnimation">@anim/motion_window_fade_in</item>

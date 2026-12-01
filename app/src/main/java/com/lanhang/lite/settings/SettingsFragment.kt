@@ -634,6 +634,25 @@ class SettingsFragment : Fragment() {
             PAGE_APPEARANCE -> {
                 root.findViewById<TextView>(R.id.tvThemeSummary).text = currentThemeLabel()
                 root.findViewById<View>(R.id.rowTheme).setOnClickListener { showThemeDialog() }
+                // Material You（2026-12-01）：Android 12 以下系统不产出调色板，整行（含分隔线）隐藏
+                val materialYouSupported = com.lanhang.lite.core.MaterialYou.isSupported(requireContext())
+                root.findViewById<View>(R.id.rowMaterialYou).isVisible = materialYouSupported
+                root.findViewById<View>(R.id.dividerMaterialYou).isVisible = materialYouSupported
+                if (materialYouSupported) {
+                    val youSwitch =
+                        root.findViewById<com.google.android.material.materialswitch.MaterialSwitch>(
+                            R.id.switchMaterialYou
+                        )
+                    youSwitch.isChecked =
+                        com.lanhang.lite.core.MaterialYou.isEnabled(requireContext())
+                    youSwitch.setOnCheckedChangeListener { _, checked ->
+                        com.lanhang.lite.core.MaterialYou.setEnabled(requireContext(), checked)
+                        toast(R.string.settings_material_you_hint)
+                        // 只重建当前页；其它页面在被切回前台时按「配色代数」自查并重建（不闪）
+                        val app = requireActivity().application as? com.lanhang.lite.App
+                        app?.recreateCurrent(requireActivity())
+                    }
+                }
                 root.findViewById<TextView>(R.id.tvScheduleBackgroundSummary).text =
                     ScheduleBackdrop.summary(requireContext())
                 root.findViewById<View>(R.id.rowScheduleBackground).setOnClickListener {

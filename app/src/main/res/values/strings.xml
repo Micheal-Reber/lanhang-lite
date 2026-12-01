@@ -79,6 +79,9 @@
     <string name="id_card_error_encode">二维码编码失败</string>
     <string name="id_card_tip">身份码为动态码，每次刷新都会变更；请勿截图外传</string>
     <string name="settings_appearance">外观</string>
+    <string name="settings_material_you">跟随系统壁纸取色</string>
+    <string name="settings_material_you_summary">颜色取自系统壁纸与主题色（Android 12 及以上）</string>
+    <string name="settings_material_you_hint">已切换，部分页面重新进入后生效</string>
     <string name="settings_theme">主题模式</string>
     <string name="settings_about_app">关于</string>
     <string name="settings_account">当前账号</string>
@@ -978,6 +981,12 @@
     <string name="local_exam_time_invalid">结束时间要晚于开始时间</string>
     <string name="local_exam_entry_summary">还有 %1$d 场考试</string>
     <string name="local_exam_entry_none">还没有添加考试</string>
+    <!-- 从智慧教务（正方 jsxsd）导入考试（2026-11-26） -->
+    <string name="exam_import_title">从教务导入</string>
+    <string name="exam_import_action">导入本页考试</string>
+    <string name="exam_import_empty">没找到考试表格，请先在页面上点「查询」</string>
+    <string name="exam_import_done">已导入 %1$d 场考试</string>
+    <string name="exam_import_none_new">没有新的考试可导入</string>
     <string name="local_exam_list_title">我的考试</string>
     <string name="local_exam_empty">还没有添加考试，点右下角添加</string>
     <string name="local_exam_add">添加考试</string>

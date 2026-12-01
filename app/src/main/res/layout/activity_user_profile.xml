@@ -113,7 +113,7 @@
                             android:layout_width="@dimen/icon_lg"
                             android:layout_height="@dimen/icon_lg"
                             android:contentDescription="@null"
-                            android:src="@drawable/ic_mode_comment"
+                            android:src="@drawable/ic_forum"
                             app:tint="?attr/colorOnSurfaceVariant" />
 
                         <TextView
@@ -168,7 +168,7 @@
                             android:layout_width="@dimen/icon_lg"
                             android:layout_height="@dimen/icon_lg"
                             android:contentDescription="@null"
-                            android:src="@drawable/ic_person"
+                            android:src="@drawable/ic_account_circle"
                             app:tint="?attr/colorOnSurfaceVariant" />
 
                         <TextView

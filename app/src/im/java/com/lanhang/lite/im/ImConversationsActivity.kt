@@ -235,7 +235,7 @@ class ImConversationsActivity : AppCompatActivity() {
                 { DirectoryActivity.start(this, focusSearch = true, title = getString(R.string.im_add_friend)) },
             ),
             Triple(R.drawable.ic_credit_card, R.string.im_campus_card_pay, { openCampusCardPay() }),
-            Triple(R.drawable.ic_person, R.string.im_new_friends, { ImNewFriendsActivity.start(this) }),
+            Triple(R.drawable.ic_person_add, R.string.im_new_friends, { ImNewFriendsActivity.start(this) }),
             // 好友不该只以「会话」形式存在：没聊过的人以前在任何列表里都看不到
             Triple(R.drawable.ic_contacts, R.string.im_my_friends, { ImFriendsActivity.start(this) }),
         )

@@ -158,7 +158,7 @@
                         android:layout_width="@dimen/icon_lg"
                         android:layout_height="@dimen/icon_lg"
                         android:contentDescription="@null"
-                        android:src="@drawable/ic_person"
+                        android:src="@drawable/ic_shield"
                         app:tint="?attr/colorOnSurfaceVariant" />
 
                     <LinearLayout

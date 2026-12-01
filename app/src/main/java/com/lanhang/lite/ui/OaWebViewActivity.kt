@@ -18,8 +18,10 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.isVisible
 import androidx.core.view.doOnLayout
 import com.lanhang.lite.R
+import com.lanhang.lite.schedule.ExamImport
 import com.lanhang.lite.core.LocaleHelper
 import com.lanhang.lite.core.toast
 import com.lanhang.lite.databinding.ActivityOaWebviewBinding
@@ -53,6 +55,9 @@ class OaWebViewActivity : AppCompatActivity() {
     companion object {
         private const val EXTRA_URL = "url"
         private const val EXTRA_APP_TOKEN = "appToken"
+
+        /** true = 「从教务导入考试」模式：多显示一个导入按钮，并注入解析表格的 JS 桥 */
+        const val EXTRA_EXAM_IMPORT = "examImport"
         private const val EXTRA_TITLE = "title"
 
         /** 网页 `<input type="file">` 弹系统选择器的请求码 */
@@ -70,12 +75,19 @@ class OaWebViewActivity : AppCompatActivity() {
         /** 官方 `goBack()` 特判的表单设计器域（在它上面按返回直接关页面） */
         private const val FORM_DESIGN_URL = "https://form-design-m.paas.nchu.edu.cn/"
 
-        fun open(context: android.content.Context, url: String, appToken: String?, title: String?) {
+        fun open(
+            context: android.content.Context,
+            url: String,
+            appToken: String?,
+            title: String?,
+            examImport: Boolean = false
+        ) {
             context.startActivity(
                 android.content.Intent(context, OaWebViewActivity::class.java)
                     .putExtra(EXTRA_URL, url)
                     .putExtra(EXTRA_APP_TOKEN, appToken)
                     .putExtra(EXTRA_TITLE, title)
+                    .putExtra(EXTRA_EXAM_IMPORT, examImport)
             )
         }
     }
@@ -91,6 +103,44 @@ class OaWebViewActivity : AppCompatActivity() {
 
     /** 首次加载的地址；真正的 `loadUrl` 要等 WebView 拿到最终高度（见 [startLoad]） */
     private var startUrl: String = ""
+
+    /** 把当前页面上的考试表格抓回来（JS 在 [ExamImport.SCRIPT_JS]，按表头文字定位列） */
+    private fun importExamsFromPage() {
+        binding.webView.evaluateJavascript(ExamImport.SCRIPT_JS, null)
+    }
+
+    /**
+     * 只做一件事：接收 JS 抓来的 JSON。
+     *
+     * 安全边界：桥只在 [examImportMode] 下注册，且只暴露 `post(String)` 一个方法；
+     * JS 侧只读 DOM，不做任何页面改动。
+     */
+    private inner class ExamImportBridge {
+        @android.webkit.JavascriptInterface
+        fun post(json: String?) {
+            if (json.isNullOrBlank()) return
+            runOnUiThread {
+                val termId = com.lanhang.lite.schedule.ScheduleRepository
+                    .loadCached()?.data?.termId.orEmpty()
+                val added = com.lanhang.lite.schedule.ExamImport.import(json, termId)
+                when {
+                    added < 0 -> toastText(getString(R.string.exam_import_empty))
+                    added == 0 -> toastText(getString(R.string.exam_import_none_new))
+                    else -> {
+                        toastText(getString(R.string.exam_import_done, added))
+                        setResult(RESULT_OK)
+                        finish()
+                    }
+                }
+            }
+        }
+    }
+
+    private fun toastText(text: String) {
+        runCatching {
+            android.widget.Toast.makeText(this, text, android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
 
     /** 页面只加载一次：inset 回调会来很多次，兜底定时器也会来一次 */
     private var pageLoaded = false
@@ -112,6 +162,9 @@ class OaWebViewActivity : AppCompatActivity() {
     /** 用户点了扫码但还没拿到 CAMERA 权限：授权回来后自动继续起扫码页 */
     private var scanPendingAfterPermission = false
 
+    /** 考试导入模式（2026-11-26）：只在「从教务导入」入口打开时为 true */
+    private var examImportMode = false
+
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -122,6 +175,17 @@ class OaWebViewActivity : AppCompatActivity() {
         // （全仓 20 个 toolbar 页面都接了，只有这页漏过 —— 2026-11-13 用户反馈「校园卡支付退不出来」）
         binding.toolbar.setNavigationOnClickListener {
             if (!goBackOrExit()) finish()
+        }
+
+        // 考试导入模式：显示「导入本页考试」按钮，并注册只读 DOM 的 JS 桥
+        examImportMode = intent.getBooleanExtra(EXTRA_EXAM_IMPORT, false)
+        if (examImportMode) {
+            binding.fabExamImport.isVisible = true
+            binding.fabExamImport.setOnClickListener { importExamsFromPage() }
+            runCatching {
+                binding.webView.addJavascriptInterface(ExamImportBridge(), ExamImport.BRIDGE_NAME)
+            }
+            binding.toolbar.title = getString(R.string.exam_import_title)
         }
 
         // 避开状态栏/挖孔；底部也让开导航栏（页面自带底部 tab 的站点，比如赣青二课，

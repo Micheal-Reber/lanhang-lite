@@ -129,7 +129,7 @@
                             android:contentDescription="@null"
                             android:padding="12dp"
                             android:scaleType="centerCrop"
-                            android:src="@drawable/ic_photo"
+                            android:src="@drawable/ic_wallpaper"
                             app:tint="?attr/colorOnSurfaceVariant" />
                     </com.google.android.material.card.MaterialCardView>
 
