@@ -113,4 +113,9 @@
     <dimen name="publish_image_gap">10dp</dimen>
     <dimen name="publish_image_remove">22dp</dimen>
 
+
+    <dimen name="im_composer_height">40dp</dimen>
+    <dimen name="im_hold_height">32dp</dimen>
+    <dimen name="im_voice_overlay_width">180dp</dimen>
+    <dimen name="im_voice_icon">56dp</dimen>
 </resources>

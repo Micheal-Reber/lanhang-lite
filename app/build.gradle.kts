@@ -20,42 +20,27 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.lanhang.lite"
+        applicationId = "com.lanhang.lite.im"
         minSdk = 26
         targetSdk = 35
-        versionCode = 24
-        versionName = "1.2.0"
+        versionCode = 25
+        versionName = "2.0.0"
+
+        // IMLib 的 so 在 v7a 上还要多 0.8 MB，而这个学校场景基本见不到 32 位设备；
+        // 只留 arm64 的代价是 32 位机装不上（会解析失败），换来包体小一档
+        ndk { abiFilters += "arm64-v8a" }
     }
 
     /**
-     * 两个版本（2026-10-31 用户决定）：
-     * - **lite**：轻量版，不含私信，维持 3 MB 左右；
-     * - **im**：带私信（融云 IMLib 私有云）。IMLib 的 aar 自带 so，只保留 arm64-v8a，
-     *   预计 +2.7 MB（so 1.46 MB + dex 约 1.3 MB）。
+     * 2026-12-01：只保留一个版本（含私信），轻量版停更。
      *
-     * im 版加了 `.im` 后缀：两个包**可以共存安装**，代价是各自登录一次、课表缓存各一份
-     * （SharedPreferences / filesDir 按 applicationId 隔离，互不影响）。
+     * 包名沿用原私信版的 `com.lanhang.lite.im` —— 已装私信版的用户（含作者本人）
+     * 可以直接覆盖升级，登录态、课表、手录考试、本地私信记录全部保留；
+     * 旧轻量版（`com.lanhang.lite`）用户需要卸载重装，它和本包是两个 App。
      *
-     * 共享代码里一律只看 `R.bool.has_im` 决定要不要显示私信入口，
-     * `src/main` 里**不出现任何 IM 符号** —— 这条是保证 lite 版真的不带 IMLib 的唯一手段，
-     * 一旦 main 里 import 了 io.rong.*，lite 变体要么编译失败，要么把 SDK 拖进包体。
+     * 源集已合并进 `src/main`：`ImBridge` 的注入机制保留（`ImInitializer` 在进程启动时
+     * 注入），这样以后真要再拆版本也不用重新拆布局。
      */
-    flavorDimensions += "edition"
-    productFlavors {
-        create("lite") {
-            dimension = "edition"
-        }
-        create("im") {
-            dimension = "edition"
-            applicationIdSuffix = ".im"
-            // IMLib 的 so 在 v7a 上还要多 0.8 MB，而这个学校场景基本见不到 32 位设备；
-            // 只留 arm64 的代价是 32 位机装不上（会解析失败），换来包体小一档
-            ndk {
-                abiFilters += "arm64-v8a"
-            }
-        }
-    }
-
     buildTypes {
         release {
             isMinifyEnabled = true
@@ -139,7 +124,7 @@ dependencies {
     // 详见 AGENTS.md §5「已批准例外」。
     // 只有 im flavor 带它 —— lite 变体连编译都碰不到，这是轻量版体积的唯一保证。
     if (file("libs/im_lib-2.9.24-patched.aar").exists()) {
-        "imImplementation"(files("libs/im_lib-2.9.24-patched.aar"))
+        implementation(files("libs/im_lib-2.9.24-patched.aar"))
     }
 
     // 1.17.0：Android 16「实时动态通知」（NotificationCompat.setRequestPromotedOngoing）
