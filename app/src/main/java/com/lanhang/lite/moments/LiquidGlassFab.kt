@@ -8,7 +8,6 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -17,8 +16,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -42,14 +41,9 @@ fun LiquidGlassFab(
     /** 采样源版本号，语义同 LiquidGlassBottomBar 的同名参数 */
     backdropRevision: () -> Int = { 0 },
 ) {
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    // 与底栏同一配方（LiquidGlassBottomBar 层一）：40% 底色，否则两块玻璃同屏会一透一实
-    val containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.40f)
-    val iconColor = if (isDark) {
-        Color.White.copy(alpha = 0.70f)
-    } else {
-        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.60f)
-    }
+    // 接近参考图的饱和蓝；留少量透光，让液态高光和折射仍可见。
+    val containerColor = colorResource(R.color.moments_glass_blue).copy(alpha = 0.96f)
+    val iconColor = Color.White.copy(alpha = 0.92f)
 
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
