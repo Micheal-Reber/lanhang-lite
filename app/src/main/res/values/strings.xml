@@ -530,6 +530,7 @@
     <string name="moments_like">赞 %1$d</string>
     <string name="moments_liked">已赞 %1$d</string>
     <string name="moments_comment_count">评论 %1$d</string>
+    <string name="moments_view_all_comments">查看全部评论</string>
     <string name="moments_copied">已复制文案</string>
     <string name="moments_reply_inline">回复</string>
     <string name="moments_comment_separator">：</string>

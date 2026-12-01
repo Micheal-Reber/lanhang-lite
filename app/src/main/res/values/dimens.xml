@@ -31,7 +31,7 @@
     <dimen name="corner_md">12dp</dimen>
     <dimen name="corner_lg">16dp</dimen>
     <dimen name="corner_full">999dp</dimen>
-    <!-- 大圆角卡片专用圆角（Hoshi 版式：设置分组卡 / 工作圈动态卡；M3 shape scale 无 24dp 档） -->
+    <!-- 大圆角卡片专用圆角（Hoshi 版式：设置分组卡；M3 shape scale 无 24dp 档） -->
     <dimen name="corner_card_large">24dp</dimen>
 
     <!-- ==================== 字号：M3 type scale ==================== -->

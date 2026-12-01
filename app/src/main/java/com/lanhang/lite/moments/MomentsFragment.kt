@@ -122,7 +122,13 @@ class MomentsFragment : Fragment() {
             onUser = { userId ->
                 context?.let { UserProfileActivity.start(it, userId) }
             },
-            onDelete = { item -> confirmDeletePost(item) }
+            onDelete = { item -> confirmDeletePost(item) },
+            commentsPreviewLimit = TIMELINE_COMMENT_PREVIEW_LIMIT,
+            onViewAllComments = { item ->
+                item.feed.feed_id?.let { feedId ->
+                    context?.let { MomentDetailActivity.start(it, feedId) }
+                }
+            }
         )
         setupPublishFab()
         binding.root.viewTreeObserver.addOnScrollChangedListener(onFabScroll)
@@ -571,6 +577,7 @@ class MomentsFragment : Fragment() {
 
 
     companion object {
+        private const val TIMELINE_COMMENT_PREVIEW_LIMIT = 2
         /** 整页被滤光时最多自动续翻几次（规则极严时不至于把时间线翻穿） */
         private const val MAX_AUTO_LOADS = 5
     }

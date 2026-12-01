@@ -118,8 +118,8 @@
       大圆角卡片（2026-10-26）：24dp 圆角，版式来自 Hoshi Reader 的 GroupCard
       （features/settings/SettingsGroup.kt：RoundedCornerShape(24.dp) + Surface + tonalElevation 0）。
       只多一个圆角，容器色/海拔仍走官方 Filled 卡片的规范值，所以不散写颜色、不写描边。
-      使用范围：设置目录页与关于页的分组卡、工作圈的动态卡（feed 单卡，不是分组）。
-      「一卡装多行」的分组列表只适合设置/定长清单；feed 里每条仍是独立一张卡。
+      使用范围：设置目录页与关于页的分组卡。
+      工作圈使用连续时间线行，不使用卡片容器。
       其它页面继续用 Widget.Lanhang.Card（12dp），避免全局圆角被这一处带偏。
     -->
     <style name="Widget.Lanhang.Card.Large" parent="Widget.Material3.CardView.Filled">

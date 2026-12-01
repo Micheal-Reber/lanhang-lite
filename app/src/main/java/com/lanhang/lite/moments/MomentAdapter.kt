@@ -80,9 +80,11 @@ class MomentAdapter(
     private val onRowClick: ((MomentItem) -> Unit)? = null,
     /**
      * 删除自己发布的动态（二次确认、调接口、摘列表都由宿主处理）。
-     * 为 null 时卡片右下角不显示「删除」，长按也不触发；非本人的动态一律不显示。
+     * 为 null 时动态行不显示「删除」，长按也不触发；非本人的动态一律不显示。
      */
-    private val onDelete: ((MomentItem) -> Unit)? = null
+    private val onDelete: ((MomentItem) -> Unit)? = null,
+    private val commentsPreviewLimit: Int = Int.MAX_VALUE,
+    private val onViewAllComments: ((MomentItem) -> Unit)? = null
 ) : RecyclerView.Adapter<MomentAdapter.VH>() {
 
     val items = mutableListOf<MomentItem>()
@@ -190,6 +192,7 @@ class MomentAdapter(
         private val likesRow: View = itemView.findViewById(R.id.likesRow)
         private val dividerMid: View = itemView.findViewById(R.id.dividerMid)
         private val commentsRow: View = itemView.findViewById(R.id.commentsRow)
+        private val tvViewAllComments: TextView = itemView.findViewById(R.id.tvViewAllComments)
         private val llLike: LinearLayout = itemView.findViewById(R.id.llLike)
         private val llComment: LinearLayout = itemView.findViewById(R.id.llComment)
         private val ivLike: ImageView = itemView.findViewById(R.id.ivLike)
@@ -269,7 +272,22 @@ class MomentAdapter(
 
             if (hasComments) {
                 commentsRow.visibility = View.VISIBLE
-                bindComments(item, visibleComments)
+                val previewLimit = if (onViewAllComments == null) {
+                    Int.MAX_VALUE
+                } else {
+                    commentsPreviewLimit.coerceAtLeast(0)
+                }
+                val preview = visibleComments.take(previewLimit)
+                bindComments(item, preview)
+                val canViewAll = preview.size < visibleComments.size
+                tvViewAllComments.visibility = if (canViewAll) View.VISIBLE else View.GONE
+                tvViewAllComments.setOnClickListener(
+                    if (canViewAll) {
+                        View.OnClickListener { onViewAllComments?.invoke(item) }
+                    } else {
+                        null
+                    }
+                )
                 commentsRow.setOnLongClickListener {
                     // 整块评论区的空白处：没有具体评论，交给宿主决定（通常是列出我的评论）
                     onCommentLongPress(item, null)
@@ -278,6 +296,7 @@ class MomentAdapter(
             } else {
                 commentsRow.visibility = View.GONE
                 llComments.removeAllViews()
+                tvViewAllComments.setOnClickListener(null)
             }
             dividerMid.visibility =
                 if (hasLikes && hasComments) View.VISIBLE else View.GONE
@@ -298,7 +317,7 @@ class MomentAdapter(
             llLike.setOnClickListener { onLike(item) }
             llComment.setOnClickListener { onComment(item) }
 
-            // 删除自己的动态：右下角文字键 + 长按卡片，两条入口都交给宿主的二次确认。
+            // 删除自己的动态：右下角文字键 + 长按动态行，两条入口都交给宿主的二次确认。
             // 复用时必须显式清掉监听，否则滚到别人的帖子会继承上一条的删除行为。
             val canDelete = onDelete != null && isMine
             tvDelete.visibility = if (canDelete) View.VISIBLE else View.GONE

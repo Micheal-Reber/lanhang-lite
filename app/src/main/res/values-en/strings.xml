@@ -542,6 +542,7 @@
     <string name="moments_like">Like %1$d</string>
     <string name="moments_liked">Liked %1$d</string>
     <string name="moments_comment_count">Comment %1$d</string>
+    <string name="moments_view_all_comments">View all comments</string>
     <string name="moments_copied">Post text copied</string>
     <string name="moments_reply_inline">replied to</string>
     <string name="moments_comment_separator">: </string>
