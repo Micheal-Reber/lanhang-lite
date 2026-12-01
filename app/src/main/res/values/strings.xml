@@ -982,7 +982,7 @@
     <!-- 从智慧教务（正方 jsxsd）导入考试（2026-11-26） -->
     <string name="exam_import_title">从教务导入</string>
     <string name="exam_import_action">导入本页考试</string>
-    <string name="exam_import_empty">没找到考试表格，请先在页面上点「查询」</string>
+    <string name="exam_import_empty">这个页面上没有考试数据。若显示「暂无考试安排」，说明教务还没发布</string>
     <string name="exam_import_done">已导入 %1$d 场考试</string>
     <string name="exam_import_none_new">没有新的考试可导入</string>
     <string name="local_exam_list_title">我的考试</string>

@@ -32,18 +32,35 @@
             android:paddingTop="@dimen/space_sm"
             android:paddingBottom="96dp" />
 
-        <TextView
-            android:id="@+id/tvEmpty"
+        <LinearLayout
+            android:id="@+id/emptyBox"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_gravity="center"
             android:gravity="center"
+            android:orientation="vertical"
             android:paddingStart="@dimen/space_xl"
             android:paddingEnd="@dimen/space_xl"
-            android:text="@string/local_exam_empty"
-            android:textAppearance="@style/TextAppearance.Lanhang.BodyMedium"
-            android:textColor="?attr/colorOnSurfaceVariant"
-            android:visibility="gone" />
+            android:visibility="gone">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:text="@string/local_exam_empty"
+                android:textAppearance="@style/TextAppearance.Lanhang.BodyMedium"
+                android:textColor="?attr/colorOnSurfaceVariant" />
+
+            <!-- 空态直接给入口：否则「从教务导入」藏在顶栏图标里，没人找得到 -->
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnImportEmpty"
+                style="@style/Widget.Material3.Button.OutlinedButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/space_md"
+                android:text="@string/exam_import_title"
+                app:icon="@drawable/ic_cloud_download" />
+        </LinearLayout>
 
         <com.google.android.material.floatingactionbutton.FloatingActionButton
             android:id="@+id/fabAdd"

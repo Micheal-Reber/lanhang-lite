@@ -85,6 +85,7 @@ class ExamListActivity : AppCompatActivity() {
         binding.recycler.layoutManager = LinearLayoutManager(this)
         binding.recycler.adapter = adapter
 
+        binding.btnImportEmpty.setOnClickListener { startImport() }
         binding.fabAdd.setOnClickListener {
             LocalExamEditSheet.newAdd().show(supportFragmentManager, LocalExamEditSheet.TAG)
         }
@@ -131,7 +132,7 @@ class ExamListActivity : AppCompatActivity() {
             .sortedWith(compareBy({ it.second }, { it.first.startMinute }))
             .map { it.first }
         adapter.submit(exams, today)
-        binding.tvEmpty.isVisible = exams.isEmpty()
+        binding.emptyBox.isVisible = exams.isEmpty()
     }
 
     private inner class ExamAdapter : RecyclerView.Adapter<ExamAdapter.VH>() {

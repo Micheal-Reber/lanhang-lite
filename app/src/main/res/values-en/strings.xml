@@ -973,7 +973,7 @@
     <!-- Import exams from the academic system (2026-11-26) -->
     <string name="exam_import_title">Import from academic system</string>
     <string name="exam_import_action">Import exams on this page</string>
-    <string name="exam_import_empty">No exam table found. Tap “Search” on the page first</string>
+    <string name="exam_import_empty">No exam data on this page. If it says “no exams”, the academic system has not published them yet</string>
     <string name="exam_import_done">Imported %1$d exam(s)</string>
     <string name="exam_import_none_new">No new exams to import</string>
     <string name="local_exam_list_title">My exams</string>
