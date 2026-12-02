@@ -38,6 +38,16 @@ object CampusNetWidgetData {
 
         /** 认证失败（带原因） */
         FAILED,
+
+        /**
+         * 状态未知（2026-12-02 用户反馈）：**连不上认证服务器**，我们不知道现在到底在不在线。
+         *
+         * 为什么不能沿用 ONLINE：用户断网/服务器挂了的时候，桌面还挂着「已认证」，
+         * 点下线也失败 —— 界面上等于在撒谎。
+         * 为什么也不能直接写 OFFLINE：电梯里查不到 ≠ 已经掉线，那是另一个方向的误导。
+         * 所以单独给一个「无法确认」，按钮变成「重试」（重新查询，而不是认证/下线）。
+         */
+        UNKNOWN,
     }
 
     /**
@@ -179,6 +189,12 @@ object CampusNetWidgetData {
                 title = ctx.getString(com.lanhang.lite.R.string.widget_campus_offline),
                 detail = ctx.getString(com.lanhang.lite.R.string.widget_campus_offline_detail),
                 state = State.OFFLINE,
+            )
+            State.UNKNOWN -> Snapshot(
+                title = ctx.getString(com.lanhang.lite.R.string.widget_campus_unknown),
+                detail = cached.failure
+                    ?: ctx.getString(com.lanhang.lite.R.string.widget_campus_unknown_detail),
+                state = State.UNKNOWN,
             )
         }
     }

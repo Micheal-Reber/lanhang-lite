@@ -26,6 +26,9 @@
     <string name="widget_schedule_small_description">Show today as class cards</string>
     <string name="widget_campus_name">Campus network</string>
     <string name="widget_campus_description">Check the campus network status and sign in with one tap</string>
+    <string name="widget_campus_unknown">Unknown</string>
+    <string name="widget_campus_unknown_detail">Can\'t reach the auth server. Tap Retry</string>
+    <string name="widget_campus_button_refresh">Retry</string>
     <string name="widget_campus_online">Signed in</string>
     <string name="widget_campus_offline">Not signed in</string>
     <string name="widget_campus_busy">Signing in</string>

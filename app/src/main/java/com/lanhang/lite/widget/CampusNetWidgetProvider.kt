@@ -93,6 +93,7 @@ class CampusNetWidgetProvider : AppWidgetProvider() {
         when (intent.action) {
             ACTION_AUTH -> handleAuth(context, intent)
             ACTION_LOGOUT -> handleLogout(context, intent)
+            ACTION_REFRESH -> handleRefresh(context, intent)
             // 心跳：查一次真实状态并重绘（状态可能在别处变了）
             ACTION_TICK -> refreshAll(context)
             Intent.ACTION_BOOT_COMPLETED -> {
@@ -132,12 +133,20 @@ class CampusNetWidgetProvider : AppWidgetProvider() {
                     )
                 } catch (e: Throwable) {
                     Log.e(TAG, "logout failed", e)
-                    // 失败：状态不变（可能还在线上），但把原因告诉用户
                     val detail = (e as? ApiException)?.text?.resolve(ctx) ?: e.message.orEmpty()
+                    // 区分两种失败（2026-12-02）：
+                    // - 服务端明确回了错误（ApiException）→ 门户说还在线，保持 ONLINE + 原因；
+                    // - 网络层就没通（IO / 超时 / DNS）→ 我们**不知道**现在什么状态，写 UNKNOWN。
+                    //   原来一律写 ONLINE，用户看到的是「已认证」且没有任何"下线失败了"的观感。
+                    val unreachable = e !is ApiException
                     CampusNetWidgetData.save(
                         context.applicationContext,
                         CampusNetWidgetData.Cached(
-                            state = CampusNetWidgetData.State.ONLINE,
+                            state = if (unreachable) {
+                                CampusNetWidgetData.State.UNKNOWN
+                            } else {
+                                CampusNetWidgetData.State.ONLINE
+                            },
                             failure = detail,
                         )
                     )
@@ -156,6 +165,30 @@ class CampusNetWidgetProvider : AppWidgetProvider() {
      *
      * 用 `goAsync()` 持有进程跑完网络请求（约 1~3s），期间把小组件画成「认证中」。
      */
+    /**
+     * 「重试」：UNKNOWN 状态下点按钮 = 重新查一次在线状态（2026-12-02）。
+     *
+     * 为什么不复用认证：UNKNOWN 时我们连人在不在线都不知道，直接去认证可能把
+     * 一个本来在线的账号又认证一遍；先查清楚才是对的动作。
+     */
+    private fun handleRefresh(context: Context, intent: Intent) {
+        val appWidgetId = intent.getIntExtra(
+            AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID
+        )
+        val pending = goAsync()
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            try {
+                val status = queryStatus(context)
+                saveStatus(context, status)
+            } catch (e: Throwable) {
+                Log.e(TAG, "refresh failed", e)
+            } finally {
+                renderWidget(context, appWidgetId)
+                pending.finish()
+            }
+        }
+    }
+
     private fun handleAuth(context: Context, intent: Intent) {
         val appWidgetId = intent.getIntExtra(
             AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID
@@ -241,6 +274,12 @@ class CampusNetWidgetProvider : AppWidgetProvider() {
 
         /** 状态心跳的广播 action */
         const val ACTION_TICK = "com.lanhang.lite.widget.CAMPUS_NET_TICK"
+
+        /** 「重试」：状态未知时重新查一次在线状态（不是认证，也不是下线） */
+        const val ACTION_REFRESH = "com.lanhang.lite.widget.CAMPUS_NET_REFRESH"
+
+        /** 重试的 requestCode 偏移：和认证/下线错开，避免 PendingIntent 互相覆盖 */
+        private const val REFRESH_RC_OFFSET = 20_000
 
         /** 广播 PendingIntent 的 requestCode */
         private const val AUTH_REQUEST = 4500
@@ -347,8 +386,21 @@ class CampusNetWidgetProvider : AppWidgetProvider() {
         suspend fun saveStatus(context: Context, status: SrunApi.NetStatus?) {
             val app = context.applicationContext
             if (status == null) {
-                // 连不上门户：保留原状态（可能是还在校园网内、只是这次没查通）
-                Log.d(TAG, "saveStatus: 连不上门户，保留原状态")
+                // 连不上门户（2026-12-02 用户反馈）：**不能继续显示「已认证」** ——
+                // 断网或服务器挂了的时候，桌面还挂着「已认证」、点下线也失败，等于在撒谎。
+                // 但也不能写 OFFLINE（电梯里查不到 ≠ 掉线），所以写 UNKNOWN（按钮变「重试」）。
+                // 原本是 OFFLINE 的保持不动：没认证过的人，连不上服务器不影响这个判断。
+                val current = CampusNetWidgetData.load(app)
+                if (current != null && current.state != CampusNetWidgetData.State.OFFLINE) {
+                    CampusNetWidgetData.save(
+                        app,
+                        CampusNetWidgetData.Cached(
+                            state = CampusNetWidgetData.State.UNKNOWN,
+                            failure = null,
+                        )
+                    )
+                }
+                Log.d(TAG, "saveStatus: 连不上门户，标记为状态未知")
                 return
             }
             if (!status.online) {
@@ -384,7 +436,20 @@ class CampusNetWidgetProvider : AppWidgetProvider() {
          */
         fun syncStatus(context: Context, status: SrunApi.NetStatus?) {
             val app = context.applicationContext
-            if (status == null) return
+            if (status == null) {
+                // 与 saveStatus 同一口径：查不到就不再声称「已认证」
+                val current = CampusNetWidgetData.load(app)
+                if (current != null && current.state != CampusNetWidgetData.State.OFFLINE) {
+                    CampusNetWidgetData.save(
+                        app,
+                        CampusNetWidgetData.Cached(
+                            state = CampusNetWidgetData.State.UNKNOWN,
+                            failure = null,
+                        )
+                    )
+                }
+                return
+            }
             if (status.online) {
                 CampusNetWidgetData.save(
                     app,
@@ -459,9 +524,12 @@ class CampusNetWidgetProvider : AppWidgetProvider() {
                 // 已认证时按钮变「下线」：用户在桌面就能直接下线，不必进 App。
                 // **不做二次确认**（用户 2026-10-26 拍板）：点一下直接下线。
                 val online = snapshot.state == CampusNetWidgetData.State.ONLINE
+                // 状态未知：同一个按钮位显示「重试」，点它重新查状态（2026-12-02）
+                val unknown = snapshot.state == CampusNetWidgetData.State.UNKNOWN
                 val authLabel = ctx.getString(
-                    when (busy) {
-                        CampusNetWidgetData.BusyKind.AUTH ->
+                    when {
+                        unknown -> R.string.widget_campus_button_refresh
+                        busy == CampusNetWidgetData.BusyKind.AUTH ->
                             R.string.widget_campus_button_busy
                         else -> R.string.widget_campus_button_auth
                     }
@@ -499,7 +567,11 @@ class CampusNetWidgetProvider : AppWidgetProvider() {
                 )
 
                 // 点击：已认证 → 直接下线；未认证 → 直接认证
-                val authIntent = authPendingIntent(app, appWidgetId)
+                val authIntent = if (unknown) {
+                    refreshPendingIntent(app, appWidgetId)
+                } else {
+                    authPendingIntent(app, appWidgetId)
+                }
                 val logoutIntent = logoutPendingIntent(app, appWidgetId)
                 views.setOnClickPendingIntent(R.id.widget_campus_button_auth_light, authIntent)
                 views.setOnClickPendingIntent(R.id.widget_campus_button_auth_dark, authIntent)
@@ -513,6 +585,20 @@ class CampusNetWidgetProvider : AppWidgetProvider() {
                 )
                 manager.updateAppWidget(appWidgetId, views)
             }.onFailure { Log.e(TAG, "renderWidget failed id=$appWidgetId", it) }
+        }
+
+        /** 「重试」广播的 PendingIntent（UNKNOWN 状态下用） */
+        private fun refreshPendingIntent(context: Context, appWidgetId: Int): PendingIntent {
+            val intent = Intent(context, CampusNetWidgetProvider::class.java).apply {
+                action = ACTION_REFRESH
+                putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
+            }
+            return PendingIntent.getBroadcast(
+                context,
+                appWidgetId + REFRESH_RC_OFFSET,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
         }
 
         /** 认证广播的 PendingIntent */

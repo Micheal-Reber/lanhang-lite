@@ -154,6 +154,7 @@ object CampusNetWidgetRenderer {
         CampusNetWidgetData.State.OFFLINE -> palette.dotOffline
         CampusNetWidgetData.State.FAILED -> palette.dotFailed
         CampusNetWidgetData.State.BUSY -> palette.dotBusy
+        CampusNetWidgetData.State.UNKNOWN -> palette.dotOffline
     }
 
     private data class Palette(
