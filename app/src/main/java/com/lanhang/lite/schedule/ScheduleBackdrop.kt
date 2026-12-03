@@ -9,6 +9,7 @@ import android.graphics.drawable.GradientDrawable
 import android.media.ExifInterface
 import android.net.Uri
 import android.view.View
+import coil.Coil
 import android.widget.ImageView
 import coil.load
 import com.lanhang.lite.R
@@ -169,13 +170,39 @@ object ScheduleBackdrop {
     /**
      * 加载背景图片（已落盘的 [File]）的唯一入口：课表页、设置页缩略图、预览页都走它，
      * 保证换图后不会从 Coil 内存缓存里拿回上一张。
+     *
+     * 只缓存当前这一张 Bitmap（换背景时 key 变了自动失效）。
+     *
+     * 🔴 为什么要它（2026-12-03 用户反馈「每次进课表背景都要刷新一遍」）：
+     * `view.load()` 无论命中内存缓存都要过一轮调度，**下一帧才 setImageDrawable** ——
+     * 而 bind 是先把 imageLayer 设成 VISIBLE 的，中间那一帧就是透空。
+     * 片段重建（切主题 / 切语言 / 切动态取色 / 冷启动）都会走一次 bind，
+     * 于是每隔一会儿就能看到背景「先空一拍、再出现」。这里直接把上次解好的 Bitmap
+     * 同步贴上去，一帧都不空。
      */
+    private var lastBitmap: android.graphics.Bitmap? = null
+    private var lastBitmapKey: String? = null
+
     fun loadImage(view: ImageView, file: File) {
         val key = imageCacheKey(file)
+        // ① 自己留着的那张（最强：完全同步）
+        if (key == lastBitmapKey) {
+            lastBitmap?.let {
+                view.setImageBitmap(it)
+                return
+            }
+        }
+        // ② 真没缓存（冷启动第一次）：异步加载，加载完记住
         view.load(file) {
             crossfade(true)
             memoryCacheKey(key)
             diskCacheKey(key)
+            listener(onSuccess = { _, result ->
+                (result.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap?.let {
+                    lastBitmapKey = key
+                    lastBitmap = it
+                }
+            })
         }
     }
 
