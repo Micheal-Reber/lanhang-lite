@@ -57,6 +57,9 @@ class App : Application(), coil.ImageLoaderFactory {
         // 桌面小组件的状态可能已经过时（比如在别的设备/网页上把网线下了），
         // App 启动时同步一次（内部走协程查网络，不阻塞启动）
         com.lanhang.lite.widget.CampusNetWidgetProvider.refreshAll(this)
+        // 课表小组件的倒计时靠「分钟心跳」，息屏期间那颗非精确闹钟可能被 ROM 丢掉，
+        // 亮屏时补一次重算，抬眼看屏幕时数字才准（2026-12-04）
+        com.lanhang.lite.widget.ScheduleWidgetUpdater.registerScreenOn(this)
         // 应用内更新：距上次检查超过一天就静默查一次（相当于 Hoshi 的每日周期任务，
         // 但我们不引 WorkManager，改成「App 启动时查」；debug 包内部直接跳过）
         com.lanhang.lite.update.UpdateScheduler.checkOnStart(this)

@@ -106,6 +106,44 @@ object ScheduleWidgetUpdater {
      * 用 [AlarmManager.ELAPSED_REALTIME]（非 WAKEUP）：熄屏时不唤醒设备，亮屏后补一次；
      * 因此不会在后台持续耗电。
      */
+    /**
+     * 亮屏时立刻重算一次（2026-12-04 用户反馈「剩余时间有时候不刷新」）。
+     *
+     * 心跳用的是 `ELAPSED_REALTIME`（非精确、非 WAKEUP），息屏期间不投递 ——
+     * 理论上亮屏会让系统补投一次，但实测部分 ROM 直接把过期的那一颗丢掉，
+     * 于是亮屏后倒计时还停在息屏前的数字。
+     * 这里直接在 ACTION_SCREEN_ON 上补一刀：用户抬眼看屏幕的时刻，数字必须是准的。
+     */
+    fun registerScreenOn(context: Context) {
+        if (screenRegistered) return
+        val app = context.applicationContext
+        val filter = android.content.IntentFilter(android.content.Intent.ACTION_SCREEN_ON).apply {
+            addAction(android.content.Intent.ACTION_USER_PRESENT)
+        }
+        runCatching {
+            androidx.core.content.ContextCompat.registerReceiver(
+                app,
+                screenReceiver,
+                filter,
+                androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED
+            )
+        }.onFailure { Log.w(TAG, "register screen-on receiver failed", it) }
+        screenRegistered = true
+    }
+
+    @Volatile
+    private var screenRegistered = false
+
+    private val screenReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent?) {
+            val action = intent?.action ?: return
+            if (action != android.content.Intent.ACTION_SCREEN_ON &&
+                action != android.content.Intent.ACTION_USER_PRESENT
+            ) return
+            runCatching { updateAll(context.applicationContext, pushPreview = false) }
+        }
+    }
+
     fun refreshTick(context: Context) {
         val app = context.applicationContext
         val manager = AppWidgetManager.getInstance(app)
@@ -155,14 +193,37 @@ object ScheduleWidgetUpdater {
         armTick(app, delayMs)
     }
 
+    /**
+     * 排下一颗心跳。
+     *
+     * 🔴 **必须用精确闹钟**（2026-12-05 用户截图实测）：原来用 `set(ELAPSED_REALTIME)`，
+     * 非精确闹钟在 Doze / 省电策略下会被**直接丢掉**（不是延后），于是一节课 11:40 结束、
+     * 到 12:55 桌面还写着「剩 6 分」——链条断在最后一次投递上，只有点进 App 才恢复。
+     *
+     * 仍然用 `ELAPSED_REALTIME`（不是 `_WAKEUP`）：息屏时不唤醒设备，只在系统醒着的时间窗投递；
+     * 配合 [registerScreenOn] 的亮屏重算，用户抬眼看屏幕时数字是准的。
+     * 没拿到精确闹钟权限（Android 12+ 可在系统设置里关）时退回 `setAndAllowWhileIdle`。
+     */
     private fun armTick(context: Context, delayMs: Long) {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val triggerAt = SystemClock.elapsedRealtime() + delayMs
+        val pending = tickPendingIntent(context)
         runCatching {
-            alarmManager.set(
-                AlarmManager.ELAPSED_REALTIME,
-                SystemClock.elapsedRealtime() + delayMs,
-                tickPendingIntent(context)
-            )
+            val exact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+                alarmManager.canScheduleExactAlarms()
+            if (exact) {
+                alarmManager.setExactAndAllowWhileIdle(
+                    AlarmManager.ELAPSED_REALTIME,
+                    triggerAt,
+                    pending
+                )
+            } else {
+                alarmManager.setAndAllowWhileIdle(
+                    AlarmManager.ELAPSED_REALTIME,
+                    triggerAt,
+                    pending
+                )
+            }
         }.onFailure { Log.w(TAG, "armTick failed delay=$delayMs", it) }
     }
 
