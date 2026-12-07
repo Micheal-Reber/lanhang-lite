@@ -5,7 +5,8 @@
 [![Android](https://img.shields.io/badge/Android-8.0%2B-green)](https://developer.android.com)
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.3.21-purple)](https://kotlinlang.org)
 
-南昌航空大学「蓝航」App 的第三方客户端，纯原生 Android（Kotlin + Material 3），包名 `com.lanhang.lite.im`。
+南昌航空大学「蓝航」App 的第三方客户端，纯原生实现：Android（Kotlin + Material 3，包名 `com.lanhang.lite.im`）
+与 Windows 桌面端（WinUI 3 + C#）。
 
 功能：课表 / 成绩 / 工作圈 / 办事大厅 / 图书馆 / 校园网 / 身份码 + 私信（好友、群聊、语音、文件、位置、已读），
 约 5.3 MB。
@@ -213,8 +214,27 @@ app/src/main/java/com/lanhang/lite/
   ui/           登录、主界面、主题、液态玻璃底栏
   settings/     设置、导出、诊断、权限控制
   im/           私信：会话、聊天、好友、群聊、语音、文件、通知
-engine/         （不在本仓库）接口地址与请求编排、校园网认证协议、会话持久化、RSA 公钥
+engine/         接口地址与请求编排、校园网 Srun 认证协议、会话持久化、RSA 公钥
+desktop/        Windows 桌面端（WinUI 3）：C# 实现，与 Android 共用同一套服务端协议
+docs/           设计规范与研究记录（桌面端 UI 规范、架构约定、协议调研）
+tools/          自查脚本（死代码 / 字符串 / 动效 / 未使用 import）
 ```
+
+## Windows 桌面端
+
+WinUI 3（C# / .NET 8）+ MVVM + 依赖注入，原生 Fluent Design，不使用 WebView 承载界面。
+
+```bash
+dotnet build desktop/LanhangLite.Desktop.sln
+dotnet run --project desktop/src/Lanhang.Desktop
+dotnet test desktop/src/Lanhang.Tests          # 78 项单测
+```
+
+已实现：课表 / 成绩 / 校园网认证（深澜 Srun 5.2 原生协议）/ 工作圈（时间线、发布、互动消息、
+过滤、搜索、个人资料）/ 托盘常驻与课前提醒 / Mica + 亮暗主题。
+
+细节见 [`desktop/README.md`](desktop/README.md)，开发规范见
+[`docs/windows-dev-conventions.md`](docs/windows-dev-conventions.md)。
 
 ## 参与
 
