@@ -31,9 +31,11 @@ desktop/dist-fd/
 *.keystore
 keystore.properties
 
-# 反编译产物（官方 APK 源码，不入库）
+# 反编译产物（官方 APK 源码，不入库；仅本地参考，涉及第三方版权）
 decompiled/
-tools/
+# jadx 工具本体太大（112MB），不入库；仓库只放自查脚本 check_*.py
+tools/jadx/
+tools/jadx.zip
 
 # 调试/抓包产物（含个人会话与课表数据）
 cookies*.xml
@@ -52,9 +54,11 @@ chunk_*.js
 miniapp_index.*
 _pd_nav.json
 
-# 闭源网络层模块（接口域名/路径、校园网认证协议、会话、RSA 公钥）
-# 公开仓不含此目录；缺失时构建退回 app/libs/engine.aar（同样不入库）
-engine/
+# 网络层模块 engine：早期视为闭源（接口域名/路径、校园网认证协议、会话、RSA 公钥）。
+# 2026-12-07 决定整体开源 —— 桌面端 Lanhang.Core 已是它的等价 C# 实现，
+# 且不开源时别人 clone 下来 Android 根本编译不过（缺模块时构建要退回 app/libs/engine.aar）。
+# 只忽略构建产物。
+engine/build/
 app/libs/*.aar
 
 # 实验性/参考代码目录
@@ -76,9 +80,8 @@ _tmp/
 # 桌面端图标位图（App 资源，必须入库）
 !desktop/src/Lanhang.Desktop/Assets/*.png
 
-# 本地文档（2026-10-29 迁出公开仓，改由私有仓 lanhang-lite-notes 维护）
-/AGENTS.md
-/docs/
+# 文档：2026-10-29 曾迁出公开仓；2026-12-07 随「整体开源」迁回。
+# 包含架构约定（AGENTS.md）、桌面端规范（docs/windows-*）与研究记录（docs/*-research）。
 
 # 宣传物料（对外发的文案，不进公开仓）
 /蓝航Lite-宣传文案.txt

@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 校园网认证相关的用户可见文案。
+     来源：原本在 app/src/main/res/values{,-en}/strings.xml，随 SrunApi / CampusNetAuth 一起搬进本模块。
+     app 侧仍保留同名条目（少数 UI 直接引用），资源合并时 app 覆盖本模块，值一致所以行为不变。 -->
+<resources>
+    <string name="campus_net_bad_payload">The sign-in server returned unrecognized data</string>
+    <string name="campus_net_err_account">Account not found or out of the service range</string>
+    <string name="campus_net_err_arrears">The account is in arrears, please top up at the self-service portal</string>
+    <string name="campus_net_err_devices">The device limit has been reached</string>
+    <string name="campus_net_err_disabled">This account has been disabled</string>
+    <string name="campus_net_err_expired">Sign-in timed out, please try again</string>
+    <string name="campus_net_err_locked">Too many wrong passwords, the account is locked. Please retry in 5 minutes</string>
+    <string name="campus_net_err_online">This account is already online on another device</string>
+    <string name="campus_net_err_password">Wrong password</string>
+    <string name="campus_net_err_too_frequent">Too soon after the last attempt, please retry in 10 seconds</string>
+    <string name="campus_net_no_ip">Could not get the local IP, please check the Wi-Fi connection</string>
+    <string name="campus_net_unreachable">Not on the campus network, please connect to NCHU_Wireless first</string>
+    <string name="error_auth_empty">Empty auth response</string>
+    <string name="error_auth_missing">Auth response has no authorization</string>
+    <string name="error_content_empty">Add text or at least one photo</string>
+    <string name="error_cookie_missing">Not signed in (no cookie)</string>
+    <string name="error_library_empty">The library service returned an empty response</string>
+    <string name="error_library_login">Could not sign in to the library system, please sign in to the app again</string>
+    <string name="error_library_payload">Could not parse the library response</string>
+    <string name="error_library_request">Library request failed (HTTP %1$d)</string>
+    <string name="error_library_rules">The library did not return booking rules</string>
+    <string name="error_library_uid">Missing library account id, please reopen this page</string>
+    <string name="error_payload_invalid">Unexpected data: %1$s</string>
+    <string name="error_request_failed">Request failed</string>
+    <string name="error_request_failed_code">Request failed (%1$d)</string>
+    <string name="error_schedule_login">Schedule sign-in failed, please sign in again</string>
+    <string name="error_schedule_request">Schedule request failed</string>
+    <string name="error_user_missing">Not signed in (no user id)</string>
+    <string name="oa_hall_no_login">Your session has expired, please sign in again</string>
+</resources>

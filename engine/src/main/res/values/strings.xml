@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 校园网认证相关的用户可见文案。
+     来源：原本在 app/src/main/res/values{,-en}/strings.xml，随 SrunApi / CampusNetAuth 一起搬进本模块。
+     app 侧仍保留同名条目（少数 UI 直接引用），资源合并时 app 覆盖本模块，值一致所以行为不变。 -->
+<resources>
+    <string name="campus_net_bad_payload">认证服务器返回的数据无法识别</string>
+    <string name="campus_net_err_account">账号不存在或不在认证范围</string>
+    <string name="campus_net_err_arrears">账号已欠费，请到自助服务充值</string>
+    <string name="campus_net_err_devices">在线终端数已达上限</string>
+    <string name="campus_net_err_disabled">账号已停用</string>
+    <string name="campus_net_err_expired">认证超时，请重试</string>
+    <string name="campus_net_err_locked">密码错误次数过多，账号已锁定，请 5 分钟后再试</string>
+    <string name="campus_net_err_online">该账号已在其它设备在线</string>
+    <string name="campus_net_err_password">密码错误</string>
+    <string name="campus_net_err_too_frequent">两次认证间隔太短，请 10 秒后再试</string>
+    <string name="campus_net_no_ip">没有获取到本机 IP，请检查是否已连接 Wi-Fi</string>
+    <string name="campus_net_unreachable">未连接校园网，请先连接 NCHU_Wireless</string>
+    <string name="error_auth_empty">认证返回为空</string>
+    <string name="error_auth_missing">认证返回缺少 authorization</string>
+    <string name="error_content_empty">文字或图片至少需要一项</string>
+    <string name="error_cookie_missing">未登录（无 Cookie）</string>
+    <string name="error_library_empty">图书馆服务返回了空内容</string>
+    <string name="error_library_login">图书馆系统登录失败，请重新登录蓝航后再试</string>
+    <string name="error_library_payload">图书馆服务返回的数据无法解析</string>
+    <string name="error_library_request">图书馆服务请求失败（HTTP %1$d）</string>
+    <string name="error_library_rules">图书馆没有返回可预约时间规则</string>
+    <string name="error_library_uid">没有取到图书馆账号标识，请重新进入页面</string>
+    <string name="error_payload_invalid">数据异常：%1$s</string>
+    <string name="error_request_failed">请求失败</string>
+    <string name="error_request_failed_code">请求失败(%1$d)</string>
+    <string name="error_schedule_login">课表登录失败，请重新登录</string>
+    <string name="error_schedule_request">课表数据请求失败</string>
+    <string name="error_user_missing">未登录（无用户信息）</string>
+    <string name="oa_hall_no_login">登录状态已失效，请重新登录后再试</string>
+</resources>
