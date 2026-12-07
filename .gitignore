@@ -9,6 +9,14 @@ local.properties
 *.ap_
 *.dex
 
+# .NET / Windows 桌面端
+desktop/**/bin/
+desktop/**/obj/
+desktop/.vs/
+desktop/dist/
+desktop/dist-fd/
+*.user
+
 # IDE
 .idea/
 *.iml
@@ -53,6 +61,10 @@ app/libs/*.aar
 _pocketdiary/
 _backdrop/
 
+# 桌面端可行性验证工程（把 engine 原样编进 JVM 的 spike，见 docs/windows-port-research.md）
+# 含编译产物与 android.* 兼容层，不入库；正式桌面工程另起
+_desktop-spike/
+
 # 本地调试工作区（截图/临时脚本/笔记，含真机界面上的个人数据）
 # 约定：一切测试/调试产物只放 .workbuddy/tmp/，仓库根目录不留临时文件
 .workbuddy/
@@ -61,6 +73,8 @@ _tmp/
 # 根目录调试截图
 *.png
 !app/src/main/res/**/*.png
+# 桌面端图标位图（App 资源，必须入库）
+!desktop/src/Lanhang.Desktop/Assets/*.png
 
 # 本地文档（2026-10-29 迁出公开仓，改由私有仓 lanhang-lite-notes 维护）
 /AGENTS.md

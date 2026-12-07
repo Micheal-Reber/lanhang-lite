@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    core：协议 + 规则，不依赖任何 UI 框架。
+    对应 Android 侧的 engine/ + schedule 里的纯规则部分（ScheduleWeek / PeriodClock / DayCourses）。
+    翻译原则：逐行对照 Kotlin 实现，包括那些「看起来多余的防御」——它们都是真机踩出来的。
+  -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>Lanhang.Core</RootNamespace>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- 让单测能验证内部纯函数（ParseDomains / BuildInfoJson），不为了可测性把 API 开大 -->
+    <InternalsVisibleTo Include="Lanhang.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- 只依赖抽象包：core 提供注册扩展，容器实现由应用程序决定（桌面端用 MS DI） -->
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="8.0.2" />
+  </ItemGroup>
+
+</Project>

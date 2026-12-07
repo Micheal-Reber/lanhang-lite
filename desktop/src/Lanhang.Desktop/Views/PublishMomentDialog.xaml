@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ContentDialog
+    x:Class="Lanhang.Desktop.Views.PublishMomentDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="发布动态"
+    PrimaryButtonText="发布"
+    CloseButtonText="取消"
+    DefaultButton="Primary">
+
+    <StackPanel Width="560" Spacing="12">
+
+        <TextBox x:Name="TextInput"
+                 PlaceholderText="这一刻的想法…"
+                 AcceptsReturn="True"
+                 TextWrapping="Wrap"
+                 Height="140"
+                 Text="{x:Bind ViewModel.Text, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+
+        <TextBlock Text="{x:Bind ViewModel.CounterText, Mode=OneWay}"
+                   Style="{StaticResource CaptionTextBlockStyle}"
+                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+
+        <!-- 已选图片 -->
+        <ItemsControl ItemsSource="{x:Bind ViewModel.Images}"
+                      Visibility="{x:Bind ViewModel.HasImages, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+            <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <ItemsWrapGrid MaximumRowsOrColumns="5" Orientation="Horizontal" />
+                </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                    <Grid Width="96" Height="96" Margin="0,0,8,8">
+                        <Border CornerRadius="4">
+                            <Image Source="{Binding LocalPath}" Stretch="UniformToFill" />
+                        </Border>
+                        <Button HorizontalAlignment="Right" VerticalAlignment="Top"
+                                Width="22" Height="22" Padding="0" CornerRadius="11"
+                                Content="&#xE711;" FontFamily="Segoe Fluent Icons" FontSize="9"
+                                Click="OnRemoveImageClick" Tag="{Binding}" />
+                    </Grid>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <StackPanel Orientation="Horizontal" Spacing="8">
+            <Button Content="添加图片" Click="OnPickImagesClick"
+                    IsEnabled="{x:Bind ViewModel.IsInteractive, Mode=OneWay}" />
+            <Button Content="清空" Click="OnClearClick"
+                    IsEnabled="{x:Bind ViewModel.IsInteractive, Mode=OneWay}" />
+        </StackPanel>
+
+        <InfoBar Severity="Error" IsClosable="True"
+                 IsOpen="{x:Bind ViewModel.HasError, Mode=OneWay}"
+                 Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}" />
+
+        <StackPanel Orientation="Horizontal" Spacing="8"
+                    Visibility="{x:Bind ViewModel.IsBusy, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+            <ProgressRing Width="16" Height="16"
+                          IsActive="{x:Bind ViewModel.IsBusy, Mode=OneWay}" />
+            <TextBlock Text="{x:Bind ViewModel.ProgressText, Mode=OneWay}"
+                       Style="{StaticResource CaptionTextBlockStyle}"
+                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                       VerticalAlignment="Center" />
+        </StackPanel>
+    </StackPanel>
+</ContentDialog>

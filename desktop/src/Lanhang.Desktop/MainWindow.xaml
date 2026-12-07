@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window
+    x:Class="Lanhang.Desktop.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Microsoft.UI.Xaml.Controls">
+
+    <Grid x:Name="RootGrid">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="48" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!--
+          自绘标题栏（配合 ExtendsContentIntoTitleBar）。
+          Win11 里标题栏就是 48px 高、内容区与它同底色，所以要自己画这一条，
+          否则会出现「系统标题栏 + 内容」两层皮。
+
+          🔴 必须显式 Height：SetTitleBar 拿到的元素尺寸若为 0，
+             WinUI 会把整个客户区当成拖动区 → 所有控件收不到点击（输入框点不进去）。
+        -->
+        <Grid x:Name="AppTitleBar" Grid.Row="0" Height="48" Padding="16,0,0,0">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Spacing="10">
+                <Image Width="20" Height="20" Stretch="Uniform"
+                       Source="ms-appx:///Assets/app-64.png" />
+                <TextBlock Text="蓝航 Lite"
+                           Style="{StaticResource CaptionTextBlockStyle}"
+                           VerticalAlignment="Center" />
+            </StackPanel>
+        </Grid>
+
+        <controls:NavigationView
+            x:Name="Nav"
+            Grid.Row="1"
+            PaneDisplayMode="Left"
+            OpenPaneLength="220"
+            IsBackButtonVisible="Collapsed"
+            IsSettingsVisible="True"
+            IsTitleBarAutoPaddingEnabled="False"
+            Background="Transparent"
+            SelectionChanged="OnNavSelectionChanged">
+
+            <controls:NavigationView.MenuItems>
+                <controls:NavigationViewItem Content="课表" Tag="schedule">
+                    <controls:NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE787;" />
+                    </controls:NavigationViewItem.Icon>
+                </controls:NavigationViewItem>
+                <controls:NavigationViewItem Content="成绩" Tag="grades">
+                    <controls:NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE8A5;" />
+                    </controls:NavigationViewItem.Icon>
+                </controls:NavigationViewItem>
+                <controls:NavigationViewItem Content="校园网" Tag="campusnet">
+                    <controls:NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE774;" />
+                    </controls:NavigationViewItem.Icon>
+                </controls:NavigationViewItem>
+                <controls:NavigationViewItem Content="工作圈" Tag="moments">
+                    <controls:NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE8FA;" />
+                    </controls:NavigationViewItem.Icon>
+                </controls:NavigationViewItem>
+            </controls:NavigationView.MenuItems>
+
+            <Frame x:Name="ContentFrame" Background="Transparent" />
+        </controls:NavigationView>
+    </Grid>
+</Window>

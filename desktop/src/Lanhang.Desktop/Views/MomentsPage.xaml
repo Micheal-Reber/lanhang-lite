@@ -1,0 +1,191 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="Lanhang.Desktop.Views.MomentsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <Page.Resources>
+        <Style x:Key="MomentMetaStyle" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
+            <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+        </Style>
+        <Style x:Key="CommentLineStyle" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+    </Page.Resources>
+
+    <Grid Padding="24,16,24,24" RowSpacing="12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Grid Grid.Row="0">
+            <StackPanel>
+                <TextBlock Text="工作圈" Style="{StaticResource PageTitleStyle}" />
+                <TextBlock Style="{StaticResource HintTextStyle}"
+                           Text="校园里的最新动态。滑到底部会自动加载更多。" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right"
+                        VerticalAlignment="Center" Spacing="8">
+                <Button Click="OnSearchClick" ToolTipService.ToolTip="搜索动态"
+                        AutomationProperties.Name="搜索动态">
+                    <FontIcon Glyph="&#xE721;" FontSize="14" />
+                </Button>
+                <Button Content="我的动态" Click="OnMyMomentsClick" />
+                <Button Content="过滤" Click="OnFilterClick" />
+                <Button Content="{x:Bind Messages.UnreadText, Mode=OneWay}" Click="OnMessagesClick" />
+                <Button Style="{StaticResource AccentButtonStyle}" Content="发布动态" Click="OnPublishClick" />
+                <Button Command="{x:Bind ViewModel.RefreshCommand}"
+                        ToolTipService.ToolTip="刷新" AutomationProperties.Name="刷新"
+                        IsEnabled="{x:Bind ViewModel.IsInteractive, Mode=OneWay}">
+                    <FontIcon Glyph="&#xE72C;" FontSize="14" />
+                </Button>
+            </StackPanel>
+        </Grid>
+
+        <Border Grid.Row="1" Style="{StaticResource ContentCardStyle}" Padding="0">
+            <Grid>
+                <ListView x:Name="Posts"
+                          ItemsSource="{x:Bind ViewModel.Feeds}"
+                          Padding="0,8,0,8"
+                          SelectionMode="None">
+                    <ListView.ItemContainerStyle>
+                        <Style TargetType="ListViewItem">
+                            <Setter Property="Padding" Value="16,12" />
+                            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                        </Style>
+                    </ListView.ItemContainerStyle>
+
+                    <ListView.ItemTemplate>
+                        <DataTemplate>
+                            <StackPanel Spacing="10">
+
+                                <!-- 作者行：头像（取不到时用姓名首字占位） -->
+                                <StackPanel Orientation="Horizontal" Spacing="10">
+                                    <Grid Width="40" Height="40">
+                                        <Border Width="40" Height="40" CornerRadius="20"
+                                                Background="{ThemeResource AccentFillColorSecondaryBrush}"
+                                                Visibility="{Binding Author.HasNoAvatar, Converter={StaticResource BoolToVisibility}}">
+                                            <TextBlock Text="{Binding Author.Initial}" FontSize="16"
+                                                       Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}"
+                                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        </Border>
+                                        <Border Width="40" Height="40" CornerRadius="20"
+                                                Visibility="{Binding Author.HasAvatar, Converter={StaticResource BoolToVisibility}}">
+                                            <Image Source="{Binding Author.AvatarUrl}" Stretch="UniformToFill" />
+                                        </Border>
+                                    </Grid>
+
+                                    <StackPanel VerticalAlignment="Center" Spacing="2">
+                                        <Button Content="{Binding Author.Name}" Background="Transparent"
+                                                BorderThickness="0" Padding="0" FontWeight="SemiBold"
+                                                Click="OnAuthorClick" Tag="{Binding Author.UserId}" />
+                                        <TextBlock Text="{Binding TimeText}" Style="{StaticResource MomentMetaStyle}" />
+                                    </StackPanel>
+                                </StackPanel>
+
+                                <!-- 正文 -->
+                                <TextBlock Text="{Binding Text}" Style="{StaticResource BodyTextBlockStyle}"
+                                           TextWrapping="Wrap" IsTextSelectionEnabled="True"
+                                           Visibility="{Binding Text, Converter={StaticResource TextToVisibility}}" />
+
+                                <!-- 图：单张放大；多张三列九宫格 -->
+                                <Grid Visibility="{Binding HasMedia, Converter={StaticResource BoolToVisibility}}">
+                                    <Border Visibility="{Binding IsSingleImage, Converter={StaticResource BoolToVisibility}}"
+                                            CornerRadius="6" MaxWidth="320" HorizontalAlignment="Left">
+                                        <Image Source="{Binding MediaUrls[0]}" MaxHeight="260" Stretch="UniformToFill"
+                                               Tag="{Binding MediaUrls[0]}" Tapped="OnImageTapped" />
+                                    </Border>
+
+                                    <ItemsControl ItemsSource="{Binding MediaUrls}"
+                                                  Visibility="{Binding HasManyImages, Converter={StaticResource BoolToVisibility}}">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <ItemsWrapGrid MaximumRowsOrColumns="3" Orientation="Horizontal" />
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border Width="104" Height="104" Margin="0,0,6,6" CornerRadius="6">
+                                                    <Image Source="{Binding}" Stretch="UniformToFill"
+                                                           Tag="{Binding}" Tapped="OnImageTapped" />
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </Grid>
+
+                                <!-- 点赞行 -->
+                                <StackPanel Orientation="Horizontal" Spacing="6"
+                                            Visibility="{Binding LikeNamesVisible, Converter={StaticResource BoolToVisibility}}">
+                                    <FontIcon Glyph="&#xEB51;" FontSize="12"
+                                              Foreground="{ThemeResource SystemFillColorCriticalBrush}" />
+                                    <TextBlock Text="{Binding LikeNames}" Style="{StaticResource CommentLineStyle}"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                </StackPanel>
+
+                                <!-- 评论列表 -->
+                                <StackPanel Spacing="4" Padding="0,2,0,0"
+                                            Visibility="{Binding HasComments, Converter={StaticResource BoolToVisibility}}">
+                                    <ItemsControl ItemsSource="{Binding Comments}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Style="{StaticResource CommentLineStyle}">
+                                                    <Run Text="{Binding UserName}" FontWeight="SemiBold" />
+                                                    <Run Text="：" />
+                                                    <Run Text="{Binding Body}" />
+                                                </TextBlock>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+
+                                <!-- 操作行 -->
+                                <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,2,0,0">
+                                    <Button Content="详情" Click="OnDetailClick" Tag="{Binding}" />
+                                    <Button Content="{Binding LikeButtonText}" Click="OnLikeClick" Tag="{Binding}" />
+                                    <Button Content="{Binding CommentCountText}" Click="OnCommentClick" Tag="{Binding}" />
+                                    <Button Content="删除" Click="OnDeleteClick" Tag="{Binding}"
+                                            Visibility="{Binding IsOwn, Converter={StaticResource BoolToVisibility}}" />
+                                </StackPanel>
+                            </StackPanel>
+                        </DataTemplate>
+                    </ListView.ItemTemplate>
+
+                    <ListView.Footer>
+                        <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,8,0,20"
+                                    HorizontalAlignment="Center"
+                                    Visibility="{x:Bind ViewModel.ShowFooterSpinner, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+                            <ProgressRing Width="16" Height="16"
+                                          IsActive="{x:Bind ViewModel.ShowFooterSpinner, Mode=OneWay}" />
+                            <TextBlock Text="正在加载更多…" Style="{StaticResource MomentMetaStyle}"
+                                       VerticalAlignment="Center" />
+                        </StackPanel>
+                    </ListView.Footer>
+                </ListView>
+
+                <!-- 首屏加载：与列表同一格、真正居中（不能放 Auto 行，否则会掉到页面底部） -->
+                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="12"
+                            Visibility="{x:Bind ViewModel.IsLoading, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+                    <ProgressRing Width="36" Height="36" HorizontalAlignment="Center"
+                                  IsActive="{x:Bind ViewModel.IsLoading, Mode=OneWay}" />
+                    <TextBlock Text="正在加载动态…" Style="{StaticResource MomentMetaStyle}"
+                               HorizontalAlignment="Center" />
+                </StackPanel>
+
+                <!-- 空态 / 错误态 -->
+                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="12"
+                            Visibility="{x:Bind ViewModel.ShowEmptyState, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+                    <FontIcon Glyph="&#xE7C3;" FontSize="28"
+                              Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                    <TextBlock Text="{x:Bind ViewModel.EmptyText, Mode=OneWay}"
+                               Style="{StaticResource BodyTextBlockStyle}"
+                               TextWrapping="Wrap" MaxWidth="460" TextAlignment="Center"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <Button Content="重试" HorizontalAlignment="Center"
+                            Command="{x:Bind ViewModel.RefreshCommand}" />
+                </StackPanel>
+            </Grid>
+        </Border>
+    </Grid>
+</Page>

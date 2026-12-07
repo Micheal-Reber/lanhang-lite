@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ContentDialog
+    x:Class="Lanhang.Desktop.Views.MomentSearchDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="搜索动态"
+    CloseButtonText="关闭"
+    DefaultButton="Close">
+
+    <Grid Width="560" Height="440" RowSpacing="10">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <Grid Grid.Row="0" ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBox Grid.Column="0" x:Name="QueryBox"
+                     PlaceholderText="搜正文内容，多个词用空格分隔（全部命中才算）"
+                     Text="{x:Bind ViewModel.Query, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                     KeyDown="OnQueryKeyDown" />
+            <Button Grid.Column="1" Style="{StaticResource AccentButtonStyle}" Content="搜索"
+                    Click="OnSearchClick" IsEnabled="{x:Bind ViewModel.IsInteractive, Mode=OneWay}" />
+        </Grid>
+
+        <StackPanel Grid.Row="1" Spacing="6">
+            <TextBlock Text="{x:Bind ViewModel.StatusText, Mode=OneWay}"
+                       Style="{StaticResource CaptionTextBlockStyle}"
+                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                       Visibility="{x:Bind ViewModel.HasStatus, Mode=OneWay, Converter={StaticResource BoolToVisibility}}" />
+
+            <InfoBar Severity="Warning" IsClosable="True" IsOpen="{x:Bind ViewModel.HasError, Mode=OneWay}"
+                     Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}" />
+        </StackPanel>
+
+        <Grid Grid.Row="2">
+            <ListView ItemsSource="{x:Bind ViewModel.Results}" SelectionMode="None">
+                <ListView.ItemContainerStyle>
+                    <Style TargetType="ListViewItem">
+                        <Setter Property="Padding" Value="0,8" />
+                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                    </Style>
+                </ListView.ItemContainerStyle>
+                <ListView.ItemTemplate>
+                    <DataTemplate>
+                        <StackPanel Spacing="2">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <TextBlock Text="{Binding AuthorName}" FontWeight="SemiBold"
+                                           Style="{StaticResource BodyTextBlockStyle}" />
+                                <TextBlock Text="{Binding TimeText}" Style="{StaticResource CaptionTextBlockStyle}"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            </StackPanel>
+                            <TextBlock Text="{Binding Text}" TextWrapping="Wrap" MaxLines="3"
+                                       TextTrimming="CharacterEllipsis"
+                                       Style="{StaticResource BodyTextBlockStyle}" />
+                        </StackPanel>
+                    </DataTemplate>
+                </ListView.ItemTemplate>
+            </ListView>
+
+            <ProgressRing Width="28" Height="28"
+                          IsActive="{x:Bind ViewModel.IsBusy, Mode=OneWay}"
+                          Visibility="{x:Bind ViewModel.IsBusy, Mode=OneWay, Converter={StaticResource BoolToVisibility}}" />
+
+            <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap"
+                       MaxWidth="380" TextAlignment="Center"
+                       Style="{StaticResource BodyTextBlockStyle}"
+                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                       Text="没有找到匹配的动态。可以点下面的「再往前翻」继续搜索更早的内容。"
+                       Visibility="{x:Bind ViewModel.ShowEmptyState, Mode=OneWay, Converter={StaticResource BoolToVisibility}}" />
+        </Grid>
+
+        <StackPanel Grid.Row="3" Orientation="Horizontal" Spacing="8">
+            <Button Content="再往前翻" Click="OnDeeperClick"
+                    Visibility="{x:Bind ViewModel.CanSearchDeeper, Mode=OneWay, Converter={StaticResource BoolToVisibility}}" />
+            <TextBlock Style="{StaticResource CaptionTextBlockStyle}"
+                       Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                       VerticalAlignment="Center"
+                       Text="服务端没有搜索接口，这里是边翻时间线边匹配，翻得越多越准也越慢。" />
+        </StackPanel>
+    </Grid>
+</ContentDialog>

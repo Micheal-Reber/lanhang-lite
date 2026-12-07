@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>Lanhang.SelfTest</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- core 只引抽象包，这里需要完整容器来组装 -->
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="8.0.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Lanhang.Core\Lanhang.Core.csproj" />
+  </ItemGroup>
+
+</Project>

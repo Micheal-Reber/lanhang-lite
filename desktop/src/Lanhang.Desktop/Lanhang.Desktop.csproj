@@ -1,0 +1,55 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    WinUI 3 桌面应用（未打包 / unpackaged）。
+
+    几个刻意选择：
+    - WindowsPackageType=None：不要求 MSIX、不需要开发者证书，dotnet run 直接起。
+      代价是没有包标识，部分 WinRT API 受限（通知走 AppNotificationManager，1.8 已支持未打包）。
+    - WindowsAppSDKSelfContained=true：把 Windows App Runtime 一起带上，
+      换台机器不用先装运行时。代价是输出目录多约 40MB，打包时能压。
+    - TFM 锁 net8.0 / 19041：WinUI 3 1.8 的成熟组合，先不冒险上 2.x。
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows10.0.26100</TargetFramework>
+    <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
+    <RootNamespace>Lanhang.Desktop</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- 应用图标：内嵌进 exe，任务栏 / Alt+Tab / 资源管理器都读它 -->
+    <ApplicationIcon>Assets\app.ico</ApplicationIcon>
+    <!-- CommunityToolkit.Mvvm 8.4 要求投影包 >= 10.0.26100.56（.NET SDK 8 自带的是更低版本） -->
+    <WindowsSdkPackageVersion>10.0.26100.56</WindowsSdkPackageVersion>
+    <Platforms>x64;ARM64</Platforms>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <UseWinUI>true</UseWinUI>
+    <WindowsPackageType>None</WindowsPackageType>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <EnableMsixTooling>false</EnableMsixTooling>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <!-- 图标位图：未打包应用里 ms-appx:/// 解析到 exe 所在目录，所以要复制到输出 -->
+  <ItemGroup>
+    <Content Include="Assets\app.ico" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Assets\app-*.png" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Lanhang.Core\Lanhang.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.8.260921001" />
+    <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.26100.9457" />
+    <!-- MVVM：ObservableObject / RelayCommand 源生成器，纯 .NET 库，不依赖 WinRT -->
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+    <!-- 依赖注入容器：服务与 ViewModel 的唯一装配点（App.ConfigureServices） -->
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="8.0.1" />
+    <!-- Windows DPAPI（CryptProtectData）：用来加密保存校园网密码 -->
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="8.0.0" />
+  </ItemGroup>
+
+</Project>
