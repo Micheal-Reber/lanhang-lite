@@ -36,9 +36,9 @@ import kotlinx.coroutines.withContext
  * 「翻时间线 + 本地匹配」：每 50 条 id 一轮 `/timeline` + `/feed/batch`。
  * 由此带来两个必须写在界面上的事实：
  *
- * 1. **搜索有深度上限**。默认只扫最近 [DEFAULT_DEPTH] 条（按实测日均 114 条算约 3 天），
- *    不够就点「继续往前找」一次加 [STEP] 条，硬上限 [MAX_DEPTH] —— 不做
- *    「一次扫一年」，那要几百个请求。状态行始终显示「已搜索 N / 目标」。
+ * 1. **不限深度**（2026-12-08 用户要求）。默认只扫最近 [DEFAULT_DEPTH] 条，
+ *    不够就点「继续往前找」一次加 [STEP] 条，可以一直翻到最早一条 ——
+ *    服务端是游标翻页，没有深度上限。状态行始终显示「已搜索 N / 目标」。
  * 2. **结果是边搜边出**。不盖全屏转圈：第一页命中几百毫秒内就上屏，
  *    用户随时可以停（退出页面协程即取消）。
  *
@@ -54,6 +54,18 @@ class MomentSearchActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityMomentSearchBinding
     private lateinit var adapter: MomentAdapter
+
+    /**
+     * 关键词命中的**全部**结果（未做时间筛选）。
+     *
+     * 时间筛选是「结果列表上的二次过滤」，不能直接 discard 掉：用户切回「全部时间」时
+     * 要能立刻还原，不重新扫一遍。
+     */
+    private val allMatches = mutableListOf<MomentItem>()
+
+    /** 时间区间（毫秒，0 = 该端不限）：预设档位和自定义区间都折算成这两个值 */
+    private var timeFromMs = 0L
+    private var timeToMs = 0L
     private lateinit var actions: MomentActions
 
     /** 当前查询（原文，用于历史记录与高亮） */
@@ -141,6 +153,31 @@ class MomentSearchActivity : AppCompatActivity() {
         }
         binding.recycler.layoutManager = LinearLayoutManager(this)
         binding.recycler.adapter = adapter
+
+        // 时间筛选：只筛结果，不重扫（切回「全部时间」要能立刻还原）
+        binding.chipTime.setOnCheckedStateChangeListener { _, checkedIds ->
+            val now = System.currentTimeMillis()
+            val day = 24L * 60 * 60 * 1000
+            when (checkedIds.firstOrNull()) {
+                R.id.chipToday -> {
+                    timeFromMs = startOfToday()
+                    timeToMs = 0L
+                }
+                R.id.chipWeek -> {
+                    timeFromMs = startOfToday() - 6 * day
+                    timeToMs = 0L
+                }
+                R.id.chipCustom -> return@setOnCheckedStateChangeListener  // 等日期选择器回来再筛
+                else -> {
+                    timeFromMs = 0L
+                    timeToMs = 0L
+                }
+            }
+            renderFiltered()
+        }
+
+        // 「自定义」不走上面的分支：先弹日期区间选择器，选完才真正生效
+        binding.chipCustom.setOnClickListener { pickCustomRange() }
         // 双击回到顶部：点结果进详情被延后 320ms，这里撤掉它再回顶
         binding.recycler.attachDoubleTapToTop(
             onBeforeScroll = { adapter.cancelPendingRowClick() }
@@ -276,8 +313,8 @@ class MomentSearchActivity : AppCompatActivity() {
     /** 继续往前找：一次加 [STEP] 条，到硬上限就停 */
     private fun searchDeeper() {
         if (scanning || ended) return
-        if (target >= MAX_DEPTH) return
-        target = minOf(MAX_DEPTH, target + STEP)
+        // 不再有客户端上限：翻到最早一条时 ended 会自动变 true，按钮随之收起
+        target += STEP
         binding.btnMore.isVisible = false
         // 已经有结果时不要再盖一层转圈：进度写在状态行里，结果继续往上加
         if (adapter.itemCount == 0) binding.progress.show() else binding.progress.hide()
@@ -303,9 +340,8 @@ class MomentSearchActivity : AppCompatActivity() {
                     if (page.rawCount < PAGE) ended = true
                     val matched = page.items.filter { matches(it, words) }
                     if (matched.isNotEmpty()) {
-                        found += matched.size
-                        adapter.append(matched)
-                        binding.tvEmpty.isVisible = false
+                        allMatches += matched
+                        renderFiltered()
                     }
                     updateStatus()
                 }
@@ -350,6 +386,110 @@ class MomentSearchActivity : AppCompatActivity() {
         }
     }
 
+    /** 今天 00:00（本地时区） */
+    private fun startOfToday(): Long =
+        java.time.LocalDate.now().atStartOfDay(java.time.ZoneId.systemDefault())
+            .toInstant().toEpochMilli()
+
+    /**
+     * 自定义时间区间（2026-12-08 用户要求）：点「自定义」弹日期范围选择器。
+     *
+     * 两个坑：
+     * ① `MaterialDatePicker` 把选择结果按 **UTC 毫秒**返回，直接用会差 8 小时（昨晚 23:00 的点
+     *    会被算成今天）；这里先把 UTC 刻钟还原成「年月日」，再取本地时区的当天 0 点和 23:59:59。
+     * ② 按钮文案必须显式给中文（Material 库自带的 `m3c_*` 在纯中文环境下是英文，2026-11-26 踩过）。
+     */
+    private fun pickCustomRange() {
+        if (customPicker != null) return
+        val builder = com.google.android.material.datepicker.MaterialDatePicker.Builder
+            .dateRangePicker()
+            .setTitleText(R.string.moments_search_time_custom)
+            .setPositiveButtonText(R.string.common_ok)
+            .setNegativeButtonText(R.string.common_cancel)
+        if (timeFromMs > 0L) {
+            runCatching {
+                builder.setSelection(
+                    androidx.core.util.Pair(
+                        localToUtc(timeFromMs),
+                        localToUtc(if (timeToMs > 0L) timeToMs else timeFromMs)
+                    )
+                )
+            }
+        }
+        val picker = builder.build()
+        customPicker = picker
+        picker.addOnPositiveButtonClickListener { range ->
+            val from = utcToLocalStart(range.first)
+            val to = utcToLocalEnd(range.second)
+            timeFromMs = from
+            timeToMs = to
+            binding.chipCustom.text = formatRange(from, to)
+            binding.chipCustom.isChecked = true
+            renderFiltered()
+        }
+        picker.addOnDismissListener {
+            customPicker = null
+            // 取消时把选中态还回上一个有效档位，避免「chip 亮着但没生效」
+            if (timeToMs <= 0L && binding.chipCustom.isChecked && timeFromMs <= 0L) {
+                binding.chipAll.isChecked = true
+            }
+        }
+        picker.show(supportFragmentManager, "custom-range")
+    }
+
+    private var customPicker: com.google.android.material.datepicker.MaterialDatePicker<androidx.core.util.Pair<Long, Long>>? = null
+
+    /** 本地某刻 → MaterialDatePicker 需要的 UTC 日期刻度 */
+    private fun localToUtc(ms: Long): Long {
+        val date = java.time.Instant.ofEpochMilli(ms)
+            .atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+        return date.atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli()
+    }
+
+    /** UTC 日期刻度 → 本地当天 00:00 */
+    private fun utcToLocalStart(utc: Long): Long {
+        val date = java.time.Instant.ofEpochMilli(utc).atZone(java.time.ZoneOffset.UTC).toLocalDate()
+        return date.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+    }
+
+    /** UTC 日期刻度 → 本地当天 23:59:59.999（结束日包含整天） */
+    private fun utcToLocalEnd(utc: Long): Long {
+        val date = java.time.Instant.ofEpochMilli(utc).atZone(java.time.ZoneOffset.UTC).toLocalDate()
+        return date.plusDays(1).atStartOfDay(java.time.ZoneId.systemDefault())
+            .toInstant().toEpochMilli() - 1
+    }
+
+    private fun formatRange(from: Long, to: Long): String {
+        val fmt = java.text.SimpleDateFormat("M/d", java.util.Locale.getDefault())
+        return fmt.format(java.util.Date(from)) + " - " + fmt.format(java.util.Date(to))
+    }
+
+    /** 按当前时间窗口过滤 allMatches 并上屏（切 chip 时也走这里） */
+    private fun renderFiltered() {
+        val list = if (timeFromMs <= 0L && timeToMs <= 0L) {
+            allMatches.toList()
+        } else {
+            allMatches.filter {
+                val t = it.feed.create_dt ?: 0L
+                (timeFromMs <= 0L || t >= timeFromMs) && (timeToMs <= 0L || t <= timeToMs)
+            }
+        }
+        found = list.size
+        adapter.submit(list)
+        if (list.isEmpty() && scanned > 0) {
+            // 区分两种「空」：一条都没搜到 vs 搜到了但被时间窗口筛掉
+            binding.tvEmpty.text = if (allMatches.isNotEmpty()) {
+                getString(R.string.moments_search_time_empty)
+            } else {
+                getString(R.string.moments_search_none, scanned)
+            }
+            binding.tvEmpty.isVisible = true
+        } else {
+            binding.tvEmpty.isVisible = false
+        }
+        updateStatus()
+    }
+
     private fun finishScan() {
         updateStatus()
         if (failed != null) {
@@ -357,12 +497,17 @@ class MomentSearchActivity : AppCompatActivity() {
             binding.tvEmpty.isVisible = adapter.itemCount == 0
             toast(failed.orEmpty())
         } else if (adapter.itemCount == 0 && scanned > 0) {
-            // 不能只显示「没找到」：还没到头的时候必须告诉用户还能继续往前找
-            binding.tvEmpty.text = getString(R.string.moments_search_none, scanned)
+            // 不能只显示「没找到」：还没到头的时候必须告诉用户还能继续往前找。
+            // 有命中但被时间窗口筛掉时，要说清是「这段时间没有」，不是「压根没有」。
+            binding.tvEmpty.text = if (allMatches.isNotEmpty()) {
+                getString(R.string.moments_search_time_empty)
+            } else {
+                getString(R.string.moments_search_none, scanned)
+            }
             binding.tvEmpty.isVisible = true
         }
-        // 到硬上限也收掉按钮，避免点了没反应
-        binding.btnMore.isVisible = !ended && target < MAX_DEPTH && scanned > 0
+        // 只有真翻到最早一条（或游标失效）才收按钮；没有客户端上限了
+        binding.btnMore.isVisible = !ended && scanned > 0
         if (found > 0) {
             MomentSearchStore.remember(query)
             renderHistory()
@@ -380,11 +525,18 @@ class MomentSearchActivity : AppCompatActivity() {
          */
         private const val DEFAULT_DEPTH = 300
 
-        /** 「继续往前找」每次追加的深度 */
-        private const val STEP = 300
-
-        /** 硬上限：再深就是几百个请求，服务端限流阈值未知，不做 */
-        private const val MAX_DEPTH = 1500
+        /**
+         * 「继续往前找」每次追加的深度。
+         *
+         * 2026-12-08 用户要求改成「无限翻、每 500 条一档」：原来 300 一档、硬上限 1500 条
+         * （约 3 天），一个月前的内容根本搜不到。
+         *
+         * **不再设客户端上限**：服务端 `/timeline` 是 `from_feed_id` 游标而非 offset，
+         * 没有深度天花板；真正的终点是「翻到最早一条」（返回不足 50 条）或游标失效，
+         * 那时 [ended] 自动置 true、按钮收起。代价是耗时线性增长（500 条约 20 个请求），
+         * 状态行一直显示「已搜索 N 条」，用户知道自己走了多远。
+         */
+        private const val STEP = 500
 
         /** 单页条数：`/timeline` 实测支持 50（返回 50 个 id，1.4KB） */
         private const val PAGE = 50

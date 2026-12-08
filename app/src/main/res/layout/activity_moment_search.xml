@@ -52,6 +52,50 @@
         android:textAppearance="@style/TextAppearance.Lanhang.BodySmall"
         android:textColor="?attr/colorOnSurfaceVariant" />
 
+    <!-- 时间筛选（2026-12-08）：结果列表按发布时间再筛一遍，和关键词是「与」的关系 -->
+    <com.google.android.material.chip.ChipGroup
+        android:id="@+id/chipTime"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/screen_padding_h"
+        android:layout_marginEnd="@dimen/screen_padding_h"
+        android:layout_marginBottom="@dimen/space_xs"
+        app:chipSpacingHorizontal="@dimen/space_xs"
+        app:selectionRequired="true"
+        app:singleLine="true"
+        app:singleSelection="true">
+
+        <com.google.android.material.chip.Chip
+            android:id="@+id/chipAll"
+            style="@style/Widget.Material3.Chip.Filter"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:checked="true"
+            android:text="@string/moments_search_time_all" />
+
+        <com.google.android.material.chip.Chip
+            android:id="@+id/chipToday"
+            style="@style/Widget.Material3.Chip.Filter"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/moments_search_time_today" />
+
+        <com.google.android.material.chip.Chip
+            android:id="@+id/chipWeek"
+            style="@style/Widget.Material3.Chip.Filter"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/moments_search_time_week" />
+
+        <!-- 自定义区间（2026-12-08）：点开日期范围选择器，选完 chip 文案变成「10/01 - 10/31」 -->
+        <com.google.android.material.chip.Chip
+            android:id="@+id/chipCustom"
+            style="@style/Widget.Material3.Chip.Filter"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/moments_search_time_custom" />
+    </com.google.android.material.chip.ChipGroup>
+
     <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"

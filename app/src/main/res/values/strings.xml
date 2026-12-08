@@ -639,6 +639,11 @@
     <string name="moments_empty_filtered_action">去「工作圈过滤」查看被挡内容</string>
 
     <!-- ==================== 关键词搜索（工作圈顶栏） ==================== -->
+    <string name="moments_search_time_empty">这段时间内没有匹配，换个时间范围或继续往前找</string>
+    <string name="moments_search_time_custom">自定义…</string>
+    <string name="moments_search_time_all">全部时间</string>
+    <string name="moments_search_time_today">今天</string>
+    <string name="moments_search_time_week">近 7 天</string>
     <string name="moments_search_title">搜索工作圈</string>
     <string name="moments_search_hint">搜索正文或作者</string>
     <string name="moments_search_history">最近搜索</string>
