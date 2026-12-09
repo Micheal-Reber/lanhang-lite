@@ -84,6 +84,9 @@ class MyMomentsActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityMyMomentsBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        // 下拉刷新的转圈配色统一走核心封装（2026-12-09）：不设的话是系统默认白底圆盘，
+        // 深色主题下像一块白斑，和其他页面也不一致
+        com.lanhang.lite.core.SwipeRefreshStyle.apply(binding.swipe)
         binding.toolbar.setNavigationOnClickListener { finish() }
         binding.toolbar.setTitle(
             if (isSelf) R.string.my_moments_title else R.string.moments_user_posts_title

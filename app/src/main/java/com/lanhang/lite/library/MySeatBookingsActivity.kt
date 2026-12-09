@@ -66,6 +66,8 @@ class MySeatBookingsActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivitySeatBookingsBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        // 下拉刷新配色统一（2026-12-09）
+        com.lanhang.lite.core.SwipeRefreshStyle.apply(binding.swipe)
 
         binding.toolbar.setNavigationOnClickListener { finish() }
 
