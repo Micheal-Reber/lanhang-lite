@@ -82,13 +82,18 @@ class OaWebViewActivity : AppCompatActivity() {
             title: String?,
             examImport: Boolean = false
         ) {
-            context.startActivity(
-                android.content.Intent(context, OaWebViewActivity::class.java)
-                    .putExtra(EXTRA_URL, url)
-                    .putExtra(EXTRA_APP_TOKEN, appToken)
-                    .putExtra(EXTRA_TITLE, title)
-                    .putExtra(EXTRA_EXAM_IMPORT, examImport)
-            )
+            val intent = android.content.Intent(context, OaWebViewActivity::class.java)
+                .putExtra(EXTRA_URL, url)
+                .putExtra(EXTRA_APP_TOKEN, appToken)
+                .putExtra(EXTRA_TITLE, title)
+                .putExtra(EXTRA_EXAM_IMPORT, examImport)
+            // 小组件/服务等非 Activity context 必须带 NEW_TASK，否则
+            // 「Calling startActivity() from outside of an Activity context」直接崩
+            // （2026-12-09 电量小组件点卡片闪退就踩在这）
+            if (context !is android.app.Activity) {
+                intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
         }
     }
 
