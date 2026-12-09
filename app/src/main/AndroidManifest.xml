@@ -259,6 +259,20 @@
                 android:resource="@xml/campus_net_widget_info" />
         </receiver>
 
+        <!-- 剩余电量小组件（2026-12-09）：每天 8 点刷新一次，点击进 H5 看购电明细 -->
+        <receiver
+            android:name=".electricity.ElectricityWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_electricity_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_electricity_info" />
+        </receiver>
+
         <activity
             android:name=".ui.LoginActivity"
             android:exported="true"

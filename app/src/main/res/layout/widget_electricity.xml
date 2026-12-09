@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  剩余电量小组件（2×2，2026-12-09）。
+
+  结构与其它小组件一致：**文字全部画进位图**（renderer 里按 density 画）。
+  整卡点击 → 进 H5 看购电明细，同时顺手刷新一次缓存。
+  （2026-12-09 删掉了右上角的刷新小圆钮：桌面端点了没反馈，用户以为坏了，不如只留整卡点击。）
+-->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <ImageView
+        android:id="@+id/widget_bitmap"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="@string/widget_electricity_description"
+        android:scaleType="fitXY" />
+
+</FrameLayout>

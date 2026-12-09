@@ -24,6 +24,14 @@
     <string name="widget_no_course_week">No classes this week</string>
     <string name="widget_schedule_small_name">Today</string>
     <string name="widget_schedule_small_description">Show today as class cards</string>
+    <string name="widget_electricity_name">Electricity</string>
+    <string name="widget_electricity_description">Remaining dorm electricity, refreshed once a day</string>
+    <string name="widget_electricity_page_title">Electricity</string>
+    <string name="widget_electricity_empty">Not fetched</string>
+    <string name="widget_electricity_unit">kWh</string>
+    <string name="widget_electricity_remain_label">Remaining</string>
+    <string name="widget_electricity_used">Used %1$s kWh</string>
+    <string name="widget_electricity_updated">Updated %1$s</string>
     <string name="widget_campus_name">Campus network</string>
     <string name="widget_campus_description">Check the campus network status and sign in with one tap</string>
     <string name="widget_campus_unknown">Unknown</string>

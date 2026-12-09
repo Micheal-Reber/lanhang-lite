@@ -22,6 +22,14 @@
     <string name="widget_no_course_week">本周暂无课程</string>
     <string name="widget_schedule_small_name">今日课程</string>
     <string name="widget_schedule_small_description">以课程卡片显示今天的课程</string>
+    <string name="widget_electricity_name">剩余电量</string>
+    <string name="widget_electricity_description">显示宿舍剩余电量，每天自动刷新一次</string>
+    <string name="widget_electricity_page_title">查用电</string>
+    <string name="widget_electricity_empty">未获取</string>
+    <string name="widget_electricity_unit">度</string>
+    <string name="widget_electricity_remain_label">剩余电量</string>
+    <string name="widget_electricity_used">已用 %1$s 度</string>
+    <string name="widget_electricity_updated">数据更新 %1$s</string>
     <string name="widget_campus_name">校园网认证</string>
     <string name="widget_campus_description">查看校园网状态，一键认证</string>
     <string name="widget_campus_unknown">无法确认</string>
