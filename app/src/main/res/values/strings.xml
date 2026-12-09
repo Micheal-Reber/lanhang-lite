@@ -640,6 +640,10 @@
 
     <!-- ==================== 关键词搜索（工作圈顶栏） ==================== -->
     <string name="moments_search_time_empty">这段时间内没有匹配，换个时间范围或继续往前找</string>
+    <string name="moments_search_custom_title">自定义时间范围</string>
+    <string name="moments_search_from">从</string>
+    <string name="moments_search_to">到</string>
+    <string name="moments_search_pick_date">选择日期</string>
     <string name="moments_search_time_custom">自定义…</string>
     <string name="moments_search_time_all">全部时间</string>
     <string name="moments_search_time_today">今天</string>

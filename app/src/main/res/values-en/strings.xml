@@ -650,6 +650,10 @@
 
     <!-- ==================== Keyword search (Moments toolbar) ==================== -->
     <string name="moments_search_time_empty">Nothing in this range. Try another range or search further back</string>
+    <string name="moments_search_custom_title">Custom date range</string>
+    <string name="moments_search_from">From</string>
+    <string name="moments_search_to">To</string>
+    <string name="moments_search_pick_date">Pick a date</string>
     <string name="moments_search_time_custom">Custom…</string>
     <string name="moments_search_time_all">All time</string>
     <string name="moments_search_time_today">Today</string>

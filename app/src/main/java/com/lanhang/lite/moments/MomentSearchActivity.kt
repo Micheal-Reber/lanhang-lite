@@ -392,71 +392,125 @@ class MomentSearchActivity : AppCompatActivity() {
             .toInstant().toEpochMilli()
 
     /**
-     * 自定义时间区间（2026-12-08 用户要求）：点「自定义」弹日期范围选择器。
+     * 自定义时间区间（2026-12-09 重做）。
      *
-     * 两个坑：
-     * ① `MaterialDatePicker` 把选择结果按 **UTC 毫秒**返回，直接用会差 8 小时（昨晚 23:00 的点
-     *    会被算成今天）；这里先把 UTC 刻钟还原成「年月日」，再取本地时区的当天 0 点和 23:59:59。
-     * ② 按钮文案必须显式给中文（Material 库自带的 `m3c_*` 在纯中文环境下是英文，2026-11-26 踩过）。
+     * 原来用 `MaterialDatePicker.dateRangePicker()`：全屏日历、要翻月、还要点两次日期，
+     * 用户反馈「这种日历形式不是很好」。改成底部弹层 + 两行日期，每行点开是
+     * 年/月/日三列滚轮 —— 刷两下就到位，也不占满屏。
+     *
+     * 时间语义保持不变：起始取当天 00:00，结束取当天 23:59:59.999（结束日包含整天）。
      */
     private fun pickCustomRange() {
-        if (customPicker != null) return
-        val builder = com.google.android.material.datepicker.MaterialDatePicker.Builder
-            .dateRangePicker()
-            .setTitleText(R.string.moments_search_time_custom)
-            .setPositiveButtonText(R.string.common_ok)
-            .setNegativeButtonText(R.string.common_cancel)
-        if (timeFromMs > 0L) {
-            runCatching {
-                builder.setSelection(
-                    androidx.core.util.Pair(
-                        localToUtc(timeFromMs),
-                        localToUtc(if (timeToMs > 0L) timeToMs else timeFromMs)
-                    )
-                )
+        val view = layoutInflater.inflate(R.layout.sheet_search_date_range, null)
+        val tvFrom = view.findViewById<android.widget.TextView>(R.id.tvFromDate)
+        val tvTo = view.findViewById<android.widget.TextView>(R.id.tvToDate)
+        val rowFrom = view.findViewById<android.view.View>(R.id.rowFrom)
+        val rowTo = view.findViewById<android.view.View>(R.id.rowTo)
+
+        val zone = java.time.ZoneId.systemDefault()
+        var from: java.time.LocalDate = if (timeFromMs > 0L) {
+            java.time.Instant.ofEpochMilli(timeFromMs).atZone(zone).toLocalDate()
+        } else {
+            java.time.LocalDate.now().minusDays(29)
+        }
+        var to: java.time.LocalDate = if (timeToMs > 0L) {
+            java.time.Instant.ofEpochMilli(timeToMs).atZone(zone).toLocalDate()
+        } else {
+            java.time.LocalDate.now()
+        }
+
+        fun refresh() {
+            tvFrom.text = from.toString()
+            tvTo.text = to.toString()
+        }
+        refresh()
+
+        val sheet = com.google.android.material.bottomsheet.BottomSheetDialog(this)
+        rowFrom.setOnClickListener {
+            pickDate(from) { picked ->
+                from = picked
+                if (to.isBefore(from)) to = from
+                refresh()
             }
         }
-        val picker = builder.build()
-        customPicker = picker
-        picker.addOnPositiveButtonClickListener { range ->
-            val from = utcToLocalStart(range.first)
-            val to = utcToLocalEnd(range.second)
-            timeFromMs = from
-            timeToMs = to
-            binding.chipCustom.text = formatRange(from, to)
+        rowTo.setOnClickListener {
+            pickDate(to) { picked ->
+                to = picked
+                if (from.isAfter(to)) from = to
+                refresh()
+            }
+        }
+        view.findViewById<android.view.View>(R.id.btnApply).setOnClickListener {
+            timeFromMs = from.atStartOfDay(zone).toInstant().toEpochMilli()
+            timeToMs = to.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli() - 1
+            binding.chipCustom.text = formatRange(timeFromMs, timeToMs)
             binding.chipCustom.isChecked = true
             renderFiltered()
+            sheet.dismiss()
         }
-        picker.addOnDismissListener {
-            customPicker = null
-            // 取消时把选中态还回上一个有效档位，避免「chip 亮着但没生效」
-            if (timeToMs <= 0L && binding.chipCustom.isChecked && timeFromMs <= 0L) {
+        sheet.setContentView(view)
+        sheet.setOnDismissListener {
+            // 直接从弹层返回（没点确定）时，若是第一次进自定义，把选中态还给「全部时间」
+            if (timeFromMs <= 0L && timeToMs <= 0L && binding.chipCustom.isChecked) {
                 binding.chipAll.isChecked = true
             }
         }
-        picker.show(supportFragmentManager, "custom-range")
+        sheet.show()
     }
 
-    private var customPicker: com.google.android.material.datepicker.MaterialDatePicker<androidx.core.util.Pair<Long, Long>>? = null
+    /**
+     * 年 / 月 / 日 三列滚轮。
+     *
+     * 日数随「年 + 月」联动（2 月 28/29、大小月），切换月份时把日期 clamp 回合法范围，
+     * 否则会出现「2 月 31 日」这种不存在的日期。
+     */
+    private fun pickDate(initial: java.time.LocalDate, onPick: (java.time.LocalDate) -> Unit) {
+        val density = resources.displayMetrics.density
+        val container = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER
+            setPadding(0, (16 * density).toInt(), 0, 0)
+        }
+        val yearPicker = android.widget.NumberPicker(this).apply {
+            minValue = 2015
+            maxValue = java.time.LocalDate.now().year
+            value = initial.year
+            wrapSelectorWheel = false
+        }
+        val monthPicker = android.widget.NumberPicker(this).apply {
+            minValue = 1
+            maxValue = 12
+            value = initial.monthValue
+            setFormatter { "%02d".format(it) }
+        }
+        val dayPicker = android.widget.NumberPicker(this).apply {
+            minValue = 1
+            maxValue = initial.lengthOfMonth()
+            value = initial.dayOfMonth
+            setFormatter { "%02d".format(it) }
+        }
+        fun syncDays() {
+            val max = java.time.YearMonth.of(yearPicker.value, monthPicker.value).lengthOfMonth()
+            if (dayPicker.maxValue != max) {
+                val keep = dayPicker.value.coerceAtMost(max)
+                dayPicker.maxValue = max
+                dayPicker.value = keep
+            }
+        }
+        yearPicker.setOnValueChangedListener { _, _, _ -> syncDays() }
+        monthPicker.setOnValueChangedListener { _, _, _ -> syncDays() }
 
-    /** 本地某刻 → MaterialDatePicker 需要的 UTC 日期刻度 */
-    private fun localToUtc(ms: Long): Long {
-        val date = java.time.Instant.ofEpochMilli(ms)
-            .atZone(java.time.ZoneId.systemDefault()).toLocalDate()
-        return date.atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli()
-    }
-
-    /** UTC 日期刻度 → 本地当天 00:00 */
-    private fun utcToLocalStart(utc: Long): Long {
-        val date = java.time.Instant.ofEpochMilli(utc).atZone(java.time.ZoneOffset.UTC).toLocalDate()
-        return date.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
-    }
-
-    /** UTC 日期刻度 → 本地当天 23:59:59.999（结束日包含整天） */
-    private fun utcToLocalEnd(utc: Long): Long {
-        val date = java.time.Instant.ofEpochMilli(utc).atZone(java.time.ZoneOffset.UTC).toLocalDate()
-        return date.plusDays(1).atStartOfDay(java.time.ZoneId.systemDefault())
-            .toInstant().toEpochMilli() - 1
+        container.addView(yearPicker)
+        container.addView(monthPicker)
+        container.addView(dayPicker)
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.moments_search_pick_date)
+            .setView(container)
+            .setNegativeButton(R.string.common_cancel, null)
+            .setPositiveButton(R.string.common_ok) { _, _ ->
+                onPick(java.time.LocalDate.of(yearPicker.value, monthPicker.value, dayPicker.value))
+            }
+            .show()
     }
 
     private fun formatRange(from: Long, to: Long): String {
