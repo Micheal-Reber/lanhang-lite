@@ -91,4 +91,16 @@ public sealed class CookieJarTests : IDisposable
         Assert.Contains("sid=1", jar.HeaderFor(new Uri("https://miniapp.app.nchu.edu.cn/api/common")));
         Assert.Null(jar.HeaderFor(new Uri("https://example.com/")));
     }
+
+    [Fact]
+    public void HasMiniappSession仅认miniapp域()
+    {
+        var jar = new CookieJar(_dir);
+        jar.StoreFromResponse(new Uri(ApiUrl), ["RCESESSIONID=abc; Path=/api"]);
+        Assert.False(jar.HasMiniappSession());
+
+        jar.StoreFromResponse(new Uri("http://miniapp.app.nchu.edu.cn/api/common"),
+            ["_uuid=xyz; Path=/"]);
+        Assert.True(jar.HasMiniappSession());
+    }
 }

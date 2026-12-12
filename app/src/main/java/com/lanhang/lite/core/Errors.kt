@@ -2,6 +2,7 @@ package com.lanhang.lite.core
 
 import android.content.Context
 import androidx.annotation.StringRes
+import com.lanhang.lite.R
 import java.util.Collections
 import java.util.IdentityHashMap
 import kotlinx.coroutines.CancellationException
@@ -29,7 +30,7 @@ fun Throwable.diagnosticMessage(): String {
 /** 失败明细：`ApiException` 用其本地化文案，其余异常用原因链 */
 fun Throwable.userDetail(context: Context): String =
     (this as? ApiException)?.text?.resolve(context)
-        ?: networkHint()
+        ?: networkHint(context)
         ?: diagnosticMessage()
 
 /**
@@ -44,25 +45,22 @@ fun Throwable.userDetail(context: Context): String =
  * 所以按异常类型给一句话 + 一个**可执行的下一步**，末尾保留异常类名做线索。
  * 返回 null 表示这不是网络异常，交给原来的原因链处理。
  */
-fun Throwable.networkHint(): String? {
+fun Throwable.networkHint(context: Context): String? {
     if (this is CancellationException) return null
     val visited = Collections.newSetFromMap(IdentityHashMap<Throwable, Boolean>())
     var current: Throwable? = this
     while (current != null && visited.add(current)) {
-        val hint = when (current) {
-            is java.net.UnknownHostException ->
-                "域名解析不到，可能是运营商网络的问题；换校园网或其他网络再试"
-            is java.net.SocketTimeoutException ->
-                "连接超时，你的网络到学校服务器这条路不通；试试校园网或 VPN"
-            is java.net.ConnectException ->
-                "连接被拒绝，服务器可能限制了这类网络来源；试试校园网或 VPN"
-            is javax.net.ssl.SSLHandshakeException ->
-                "加密连接被打断，通常是运营商在干扰 HTTPS；换个网络或用 VPN"
-            is java.net.SocketException ->
-                "连接被中断，网络限制的可能性大；试试校园网或 VPN"
+        val hintRes = when (current) {
+            is java.net.UnknownHostException -> R.string.error_net_dns
+            is java.net.SocketTimeoutException -> R.string.error_net_timeout
+            is java.net.ConnectException -> R.string.error_net_refused
+            is javax.net.ssl.SSLHandshakeException -> R.string.error_net_ssl
+            is java.net.SocketException -> R.string.error_net_reset
             else -> null
         }
-        if (hint != null) return "$hint（${current.javaClass.simpleName}）"
+        if (hintRes != null) {
+            return context.getString(R.string.error_net_with_cause, context.getString(hintRes), current.javaClass.simpleName)
+        }
         current = current.cause
     }
     return null

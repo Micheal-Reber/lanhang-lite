@@ -56,7 +56,6 @@ class ElectricityWidgetProvider : AppWidgetProvider() {
         super.onReceive(context, intent)
         when (intent.action) {
             ACTION_REFRESH -> refreshAsync(context)
-            ACTION_OPEN -> openPage(context)
             ACTION_DAILY -> {
                 refreshAsync(context)
                 armDaily(context)
@@ -82,15 +81,6 @@ class ElectricityWidgetProvider : AppWidgetProvider() {
         }.onFailure { Log.e(TAG, "render failed id=$appWidgetId", it) }
     }
 
-    private fun renderAll(context: Context) {
-        val app = context.applicationContext
-        val manager = AppWidgetManager.getInstance(app)
-        val ids = manager.getAppWidgetIds(
-            ComponentName(app, ElectricityWidgetProvider::class.java)
-        ) ?: return
-        ids.forEach { render(app, it) }
-    }
-
     /**
      * 拉一次数据并重绘。必须在协程里跑（`fetch` 是同步网络请求）。
      *
@@ -113,29 +103,6 @@ class ElectricityWidgetProvider : AppWidgetProvider() {
                 Log.e(TAG, "refresh failed", e)
             } finally {
                 pending.finish()
-            }
-        }
-    }
-
-    /**
-     * 打开 App 的查用电页（走网关，带一次性令牌）。
-     *
-     * 顺手触发一次刷新：用户点开就是想看最新的，看完回到桌面小组件也应该是新的 ——
-     * 这比原来那个「点了没反应」的刷新小圆钮更符合直觉（2026-12-09 删掉圆钮后接上）。
-     */
-    private fun openPage(context: Context) {
-        val app = context.applicationContext
-        refreshAsync(app)
-        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
-            val token = runCatching { com.lanhang.lite.oa.OaApi.appToken(APP_ID) }.getOrNull()
-                ?: runCatching { com.lanhang.lite.oa.OaApi.freshLdapToken() }.getOrNull()
-            withContext(Dispatchers.Main) {
-                OaWebViewActivity.open(
-                    app,
-                    "http://go.nchu.edu.cn/?id=18",
-                    token,
-                    app.getString(R.string.widget_electricity_page_title)
-                )
             }
         }
     }
@@ -188,10 +155,14 @@ class ElectricityWidgetProvider : AppWidgetProvider() {
     }
 
     private fun openPendingIntent(context: Context): PendingIntent {
-        val intent = Intent(context, ElectricityWidgetProvider::class.java).apply {
-            action = ACTION_OPEN
-        }
-        return PendingIntent.getBroadcast(
+        val intent = OaWebViewActivity.intent(
+            context = context,
+            url = "http://go.nchu.edu.cn/?id=18",
+            title = context.getString(R.string.widget_electricity_page_title),
+            fetchAppId = APP_ID,
+            refreshElectricity = true,
+        )
+        return PendingIntent.getActivity(
             context,
             RC_OPEN,
             intent,
@@ -206,11 +177,30 @@ class ElectricityWidgetProvider : AppWidgetProvider() {
         private const val APP_ID = "iFhV-7jCRjUgY8UZzdO0wE"
 
         const val ACTION_REFRESH = "com.lanhang.lite.widget.ELEC_REFRESH"
-        const val ACTION_OPEN = "com.lanhang.lite.widget.ELEC_OPEN"
         const val ACTION_DAILY = "com.lanhang.lite.widget.ELEC_DAILY"
 
         private const val RC_DAILY = 4101
         private const val RC_OPEN = 4103
+
+        /** 渲染所有已添加的电量小组件实例（主线程安全） */
+        fun renderAll(context: Context) {
+            val app = context.applicationContext
+            val manager = AppWidgetManager.getInstance(app)
+            val ids = manager.getAppWidgetIds(
+                ComponentName(app, ElectricityWidgetProvider::class.java)
+            ) ?: return
+            val provider = ElectricityWidgetProvider()
+            ids.forEach { provider.render(app, it) }
+        }
+
+        /** 仅在桌面已添加电量小组件时排每日闹钟 */
+        fun armDailyIfAdded(context: Context) {
+            val app = context.applicationContext
+            val ids = AppWidgetManager.getInstance(app)
+                .getAppWidgetIds(ComponentName(app, ElectricityWidgetProvider::class.java))
+            if (ids == null || ids.isEmpty()) return
+            ElectricityWidgetProvider().armDaily(app)
+        }
 
         /** App 启动时调用：缓存超过一天就后台补一次（用户平时不看桌面也能保鲜） */
         fun refreshIfStale(context: Context) {

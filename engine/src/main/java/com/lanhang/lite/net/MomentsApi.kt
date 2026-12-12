@@ -115,7 +115,7 @@ object MomentsApi {
     }
 
     private fun saveDebug(text: String) {
-        if (!::appContext.isInitialized) return
+        if (!::appContext.isInitialized || !ApiClient.isDebuggable(appContext)) return
         try {
             File(appContext.filesDir, "moments_last.json").writeText(text)
         } catch (_: Exception) {

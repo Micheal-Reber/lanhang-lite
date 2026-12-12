@@ -134,10 +134,10 @@ object Diagnostics {
     private fun redact(context: Context, line: String): String {
         val hidden = context.getString(R.string.diagnostics_redacted)
         val credential = Regex(
-            "(?i)(cookie|authorization|access[_-]?token|ldap[_-]?token|password|user_id)\\s*[=:]\\s*[^\\s,}]+"
+            "(?i)(\"?(?:cookie|authorization|access[_-]?token|ldap[_-]?token|password|user_id)\"?\\s*[=:]\\s*)(?:\"[^\"]*\"|[^\\s,}]+)"
         )
         return line
-            .replace(credential) { match -> "${match.groupValues[1]}=$hidden" }
+            .replace(credential) { match -> "${match.groupValues[1]}$hidden" }
             .replace(Regex("(?i)Bearer\\s+[^\\s]+"), "Bearer $hidden")
     }
 }

@@ -57,9 +57,9 @@ class App : Application(), coil.ImageLoaderFactory {
         // 桌面小组件的状态可能已经过时（比如在别的设备/网页上把网线下了），
         // App 启动时同步一次（内部走协程查网络，不阻塞启动）
         com.lanhang.lite.widget.CampusNetWidgetProvider.refreshAll(this)
-        // 电量小组件：闹钟不跨进程重启，冷启动补排每天 8 点的那一次；
+        // 电量小组件：闹钟不跨进程重启，冷启动仅在已添加小组件时补排每天 8 点的那一次；
         // 缓存超过一天就顺手后台拉一次（用户平时不看桌面也能保鲜）
-        runCatching { com.lanhang.lite.electricity.ElectricityWidgetProvider().armDaily(this) }
+        runCatching { com.lanhang.lite.electricity.ElectricityWidgetProvider.armDailyIfAdded(this) }
         com.lanhang.lite.electricity.ElectricityWidgetProvider.refreshIfStale(this)
         // 课表小组件的倒计时靠「分钟心跳」，息屏期间那颗非精确闹钟可能被 ROM 丢掉，
         // 亮屏时补一次重算，抬眼看屏幕时数字才准（2026-12-04）

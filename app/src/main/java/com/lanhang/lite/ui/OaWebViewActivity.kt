@@ -20,13 +20,19 @@ import android.webkit.WebViewClient
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.isVisible
 import androidx.core.view.doOnLayout
+import androidx.lifecycle.lifecycleScope
 import com.lanhang.lite.R
 import com.lanhang.lite.schedule.ExamImport
 import com.lanhang.lite.core.LocaleHelper
 import com.lanhang.lite.core.toast
 import com.lanhang.lite.databinding.ActivityOaWebviewBinding
 import com.lanhang.lite.net.isJwtFresh
+import com.lanhang.lite.oa.OaApi
 import com.lanhang.lite.session.Session
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
 
 /**
  * 内置浏览器：办事大厅的应用落地页 + 校外站点（「赣青二课」）。
@@ -55,6 +61,8 @@ class OaWebViewActivity : AppCompatActivity() {
     companion object {
         private const val EXTRA_URL = "url"
         private const val EXTRA_APP_TOKEN = "appToken"
+        private const val EXTRA_FETCH_APP_ID = "fetchAppId"
+        private const val EXTRA_REFRESH_ELECTRICITY = "refreshElectricity"
 
         /** true = 「从教务导入考试」模式：多显示一个导入按钮，并注入解析表格的 JS 桥 */
         const val EXTRA_EXAM_IMPORT = "examImport"
@@ -82,18 +90,39 @@ class OaWebViewActivity : AppCompatActivity() {
             title: String?,
             examImport: Boolean = false
         ) {
-            val intent = android.content.Intent(context, OaWebViewActivity::class.java)
+            context.startActivity(
+                intent(
+                    context = context,
+                    url = url,
+                    appToken = appToken,
+                    title = title,
+                    examImport = examImport,
+                )
+            )
+        }
+
+        fun intent(
+            context: android.content.Context,
+            url: String,
+            appToken: String? = null,
+            title: String? = null,
+            examImport: Boolean = false,
+            fetchAppId: String? = null,
+            refreshElectricity: Boolean = false,
+        ): Intent {
+            val intent = Intent(context, OaWebViewActivity::class.java)
                 .putExtra(EXTRA_URL, url)
                 .putExtra(EXTRA_APP_TOKEN, appToken)
                 .putExtra(EXTRA_TITLE, title)
                 .putExtra(EXTRA_EXAM_IMPORT, examImport)
+                .putExtra(EXTRA_FETCH_APP_ID, fetchAppId)
+                .putExtra(EXTRA_REFRESH_ELECTRICITY, refreshElectricity)
             // 小组件/服务等非 Activity context 必须带 NEW_TASK，否则
             // 「Calling startActivity() from outside of an Activity context」直接崩
-            // （2026-12-09 电量小组件点卡片闪退就踩在这）
             if (context !is android.app.Activity) {
-                intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
-            context.startActivity(intent)
+            return intent
         }
     }
 
@@ -149,6 +178,8 @@ class OaWebViewActivity : AppCompatActivity() {
 
     /** 页面只加载一次：inset 回调会来很多次，兜底定时器也会来一次 */
     private var pageLoaded = false
+    private var layoutReady = false
+    private var tokenReady = true
 
     /** debug 包（诊断脚本只在 debug 注入，正式包不带任何额外 JS） */
     private val DEBUGGABLE: Boolean
@@ -206,7 +237,10 @@ class OaWebViewActivity : AppCompatActivity() {
             // 是被塞进 ViewRootImpl 的 RunQueue，在**下一次 performTraversals 的开头**执行 ——
             // 也就是「这批 padding 还没 measure/layout」的时候。等于什么都没等到。
             // `doOnLayout` 挂在 WebView 上，保证回调时它的新高度已经量好、布好。
-            binding.webView.doOnLayout { startLoad() }
+            binding.webView.doOnLayout {
+                layoutReady = true
+                startLoad()
+            }
             insets
         }
 
@@ -277,6 +311,7 @@ class OaWebViewActivity : AppCompatActivity() {
         // 学生邮箱（Roundcube）的 roundcube_sessid 每次都因此丢掉，静态资源拿不到同一个会话。
         // 会话 Cookie 已经在上面逐条写进 CookieManager 了。
         val appToken = intent.getStringExtra(EXTRA_APP_TOKEN)?.takeIf { it.isNotBlank() }
+        val fetchAppId = intent.getStringExtra(EXTRA_FETCH_APP_ID)?.takeIf { it.isNotBlank() }
         val token = appToken ?: Session.ldapToken.takeIf { it.isNotBlank() && isJwtFresh(it) }
         headers = HashMap<String, String>().apply {
             if (campusHost) {
@@ -286,6 +321,26 @@ class OaWebViewActivity : AppCompatActivity() {
                 put("NetType", netType)
                 // 原版带 ssid（要定位权限才拿得到）；我们不要那个权限，留空串与官方口径保持一致
                 put("ssid", "")
+            }
+        }
+        if (intent.getBooleanExtra(EXTRA_REFRESH_ELECTRICITY, false)) {
+            sendBroadcast(
+                Intent(this, com.lanhang.lite.electricity.ElectricityWidgetProvider::class.java)
+                    .setAction(com.lanhang.lite.electricity.ElectricityWidgetProvider.ACTION_REFRESH)
+            )
+        }
+        if (campusHost && appToken == null && fetchAppId != null) {
+            tokenReady = false
+            lifecycleScope.launch {
+                val fetched = withContext(Dispatchers.IO) {
+                    runCatching { OaApi.appToken(fetchAppId) }.getOrNull()
+                        ?: runCatching { OaApi.freshLdapToken() }.getOrNull()
+                }
+                if (!fetched.isNullOrBlank()) {
+                    headers["Token"] = fetched
+                }
+                tokenReady = true
+                startLoad()
             }
         }
         // 认证失败只会表现为一张错误页，先把「用了哪种令牌、多长」记下来，下次一眼可查
@@ -402,7 +457,10 @@ class OaWebViewActivity : AppCompatActivity() {
                     openExternal(request.url.toString(), request.url)
                     return true
                 }
-                // 每次跳转都带伪装头重新加载（原版行为；校外站点 headers 为空，等价于普通加载）
+                if (!request.isForMainFrame) return false
+                // 每次跳转仅对校内站点带伪装头；跳往第三方站点时绝不泄露 Token/DeviceID 等请求头
+                val targetCampus = request.url.host.orEmpty().endsWith("nchu.edu.cn")
+                if (!targetCampus) return false
                 view.loadUrl(request.url.toString(), headers)
                 return true
             }
@@ -431,7 +489,10 @@ class OaWebViewActivity : AppCompatActivity() {
         startUrl = url
         // 兜底：极少数环境（无系统栏 / 不派发 inset）永远等不到回调，别让页面一直空白。
         // 800ms 比 doOnLayout 晚得多，正常路径永远走不到这里。
-        binding.root.postDelayed({ startLoad() }, 800)
+        binding.root.postDelayed({
+            layoutReady = true
+            startLoad()
+        }, 800)
     }
 
     /**
@@ -446,7 +507,7 @@ class OaWebViewActivity : AppCompatActivity() {
      * 多留了 26px 状态栏、和写死的分类条 `top: 54px` 撞在一起 —— 见 [GqhwScripts.HEADER_JS]。
      */
     private fun startLoad() {
-        if (pageLoaded || startUrl.isEmpty()) return
+        if (pageLoaded || !layoutReady || !tokenReady || startUrl.isEmpty()) return
         pageLoaded = true
         binding.webView.loadUrl(startUrl, headers)
     }
@@ -540,8 +601,8 @@ class OaWebViewActivity : AppCompatActivity() {
         val js = if (text.isEmpty()) {
             "window.__lhScanResolve && window.__lhScanResolve({code:0});"
         } else {
-            val esc = text.replace("\\", "\\\\").replace("'", "\\'")
-            "window.__lhScanResolve && window.__lhScanResolve({code:1,data:{qrCode:'" + esc + "'}});"
+            val quoted = JSONObject.quote(text)
+            "window.__lhScanResolve && window.__lhScanResolve({code:1,data:{qrCode:$quoted}});"
         }
         runOnUiThread { runCatching { binding.webView.evaluateJavascript(js, null) } }
     }
@@ -618,6 +679,16 @@ class OaWebViewActivity : AppCompatActivity() {
         super.onPause()
         // 有些站点是登录成功后才写 Cookie、页面没重载：离开前再存一次
         if (::host.isInitialized && !campusHost) WebLoginStore.save(this, host)
+    }
+
+    override fun onDestroy() {
+        binding.webView.apply {
+            stopLoading()
+            webChromeClient = null
+            removeAllViews()
+            destroy()
+        }
+        super.onDestroy()
     }
 
     /**

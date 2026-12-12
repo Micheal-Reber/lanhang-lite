@@ -63,16 +63,28 @@ class ViewBackdrop internal constructor(
 
     private val sourceLocation = IntArray(2)
     private val hostLocation = IntArray(2)
+    private var invalidatePending = false
 
     /**
      * 内容动了：滚动、布局变化、切 Tab、列表加载完成……
      *
      * 只允许主线程调用（View 事件回调），写入的是 Compose 状态。
+     * 按 vsync 合并同一帧内的多次调用，避免列表滚动与 ViewTreeObserver 同帧重复重录整棵视图树。
      */
     fun invalidate() {
-        revision++
-        // 兜底：保证宿主 ComposeView 会有一帧 draw；真正让底图刷新的是下面的绘制期 state 读
-        host()?.invalidate()
+        val h = host()
+        if (h != null && h.isAttachedToWindow) {
+            if (invalidatePending) return
+            invalidatePending = true
+            h.postOnAnimation {
+                invalidatePending = false
+                revision++
+                host()?.invalidate()
+            }
+        } else {
+            revision++
+            h?.invalidate()
+        }
     }
 
     /** 玻璃在绘制期读它，见文件头的说明（不要改成在组合期读） */

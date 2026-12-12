@@ -73,10 +73,15 @@ object RceApi {
         }
     }
 
-    fun login(username: String, password: String, deviceId: String): LoginInfo {
+    fun login(
+        username: String,
+        password: String,
+        deviceId: String,
+        publicKeyBase64: String? = null,
+    ): LoginInfo {
         val body = mapOf(
             "username" to username,
-            "password" to Security.encryptPassword(password),
+            "password" to Security.encryptPassword(password, publicKeyBase64),
             "agent" to mapOf("platform" to "Android", "device_id" to deviceId),
             "status" to "online",
             "device_info" to mapOf(

@@ -24,4 +24,14 @@ public sealed class StoragePaths
     public string StoreFile => Path.Combine(Root, "store.json");
 
     public string CookieFile => Path.Combine(Root, "cookies.json");
+
+    /// <summary>写临时文件再覆盖目标，避免中途崩溃或断电把 JSON 写截断。</summary>
+    internal static void WriteTextAtomic(string path, string content)
+    {
+        var dir = Path.GetDirectoryName(path);
+        if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+        var tmp = path + ".tmp";
+        File.WriteAllText(tmp, content);
+        File.Move(tmp, path, overwrite: true);
+    }
 }

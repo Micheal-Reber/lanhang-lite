@@ -32,4 +32,22 @@
     <string name="error_schedule_request">课表数据请求失败</string>
     <string name="error_user_missing">未登录（无用户信息）</string>
     <string name="oa_hall_no_login">登录状态已失效，请重新登录后再试</string>
+    <string name="diag_probe_main">学校主接口</string>
+    <string name="diag_probe_gateway">统一身份</string>
+    <string name="diag_probe_miniapp">课表服务</string>
+    <string name="diag_probe_ok">正常</string>
+    <string name="diag_err_dns">域名解析不到。可能是运营商 DNS 没有这个记录，换个网络或用校园网试试</string>
+    <string name="diag_err_timeout">连接超时。你的网络到学校服务器这条路不通（移动数据常常不通），试试校园网或 VPN</string>
+    <string name="diag_err_refused">连接被拒绝。服务器可能限制了这类网络来源，换个网络试试</string>
+    <string name="diag_err_ssl">加密握手被打断，通常是运营商在干扰 HTTPS，试试别的网络或 VPN</string>
+    <string name="diag_err_reset">连接被中断。运营商网络限制的可能性大，试试校园网或 VPN</string>
+    <string name="diag_err_unreachable">连不上学校服务器，你的网络可能无法访问校园网接口</string>
+    <string name="diag_err_other">请求失败：%1$s</string>
+    <string name="diag_net_unknown">未知</string>
+    <string name="diag_net_none">无网络</string>
+    <string name="diag_net_wifi">Wi-Fi</string>
+    <string name="diag_net_cellular">移动数据</string>
+    <string name="diag_net_ethernet">有线</string>
+    <string name="diag_net_vpn">VPN</string>
+    <string name="diag_net_other">其他网络</string>
 </resources>

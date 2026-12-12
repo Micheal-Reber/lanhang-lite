@@ -131,8 +131,10 @@ class MomentsFragment : Fragment() {
             }
         )
         setupPublishFab()
-        binding.root.viewTreeObserver.addOnScrollChangedListener(onFabScroll)
-        binding.root.viewTreeObserver.addOnGlobalLayoutListener(onFabLayout)
+        if (!nativeBar) {
+            binding.root.viewTreeObserver.addOnScrollChangedListener(onFabScroll)
+            binding.root.viewTreeObserver.addOnGlobalLayoutListener(onFabLayout)
+        }
         binding.recycler.layoutManager = LinearLayoutManager(requireContext())
         binding.recycler.adapter = adapter
         SwipeRefreshStyle.apply(binding.swipe)
@@ -198,8 +200,10 @@ class MomentsFragment : Fragment() {
     }
 
     override fun onDestroyView() {
-        binding.root.viewTreeObserver.removeOnScrollChangedListener(onFabScroll)
-        binding.root.viewTreeObserver.removeOnGlobalLayoutListener(onFabLayout)
+        if (!nativeBar) {
+            binding.root.viewTreeObserver.removeOnScrollChangedListener(onFabScroll)
+            binding.root.viewTreeObserver.removeOnGlobalLayoutListener(onFabLayout)
+        }
         super.onDestroyView()
         _binding = null
         glassFab = null

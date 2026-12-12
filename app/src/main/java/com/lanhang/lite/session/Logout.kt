@@ -69,6 +69,8 @@ object Logout {
         runCatching { LocalExamStore.clear() }
         runCatching { OaCache.clear() }
         runCatching { MomentsCache.clear() }
+        runCatching { com.lanhang.lite.moments.UserInfoCache.clear() }
+        runCatching { com.lanhang.lite.electricity.ElectricityData.clear(app) }
         // 通讯录缓存是 suspend 的（IO 线程逐个删文件），低频操作，起个后台任务即可
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch { DirectoryRepository.clear() }
         // 上传用的临时图确实在 cacheDir
@@ -85,5 +87,6 @@ object Logout {
 
         // 桌面小组件还不知道账号换了，立刻按空会话重画一次
         ScheduleWidgetUpdater.updateAll(app)
+        com.lanhang.lite.electricity.ElectricityWidgetProvider.renderAll(app)
     }
 }

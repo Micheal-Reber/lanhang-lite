@@ -137,10 +137,16 @@ class MainActivity : AppCompatActivity() {
 
     /** 底栏玻璃的采样源变了（滚动 / 布局变化）：让它重录一帧 */
     private val onContentScrolled = android.view.ViewTreeObserver.OnScrollChangedListener {
-        glassBackdrop?.invalidate()
+        invalidateGlassBackdrop()
     }
     private val onContentLayoutChanged = android.view.ViewTreeObserver.OnGlobalLayoutListener {
-        glassBackdrop?.invalidate()
+        invalidateGlassBackdrop()
+    }
+
+    private fun invalidateGlassBackdrop() {
+        if (bottomBarStyle == BottomBarStyle.GLASS && binding.bottomNav.visibility == View.VISIBLE) {
+            glassBackdrop?.invalidate()
+        }
     }
     private var forwardedTouchTarget: android.view.View? = null
 
@@ -197,7 +203,7 @@ class MainActivity : AppCompatActivity() {
         momentsFragment = supportFragmentManager.findFragmentByTag(TAG_MOMENTS)
         settingsFragment = supportFragmentManager.findFragmentByTag(TAG_SETTINGS)
         // 进程恢复时 switchTab 不会跑，这里补挂一次；正常路径下 switchTab 里会再赋一遍（幂等）
-        (momentsFragment as? MomentsFragment)?.onContentScrolled = { glassBackdrop?.invalidate() }
+        (momentsFragment as? MomentsFragment)?.onContentScrolled = { invalidateGlassBackdrop() }
         if (savedInstanceState == null) {
             switchTab(TAB_SCHEDULE)
         } else {
@@ -262,58 +268,59 @@ class MainActivity : AppCompatActivity() {
         // 否则成绩已被下面的分支藏掉，按下返回却会把设置页错误地喊出来
         gradesBackCallback.isEnabled = false
         val tx = supportFragmentManager.beginTransaction()
-        val s = scheduleFragment ?: com.lanhang.lite.schedule.ScheduleFragment().also {
-            scheduleFragment = it
-            tx.add(R.id.fragmentContainer, it, TAG_SCHEDULE)
-        }
-        val w = workFragment ?: com.lanhang.lite.oa.OaHallFragment().also {
-            workFragment = it
-            tx.add(R.id.fragmentContainer, it, TAG_WORK)
-        }
-        val g = gradesFragment ?: com.lanhang.lite.grades.GradesFragment().also {
-            gradesFragment = it
-            tx.add(R.id.fragmentContainer, it, TAG_GRADES)
-        }
-        val m = momentsFragment ?: MomentsFragment().also {
-            momentsFragment = it
-            tx.add(R.id.fragmentContainer, it, TAG_MOMENTS)
-        }
-        // 工作圈的 RecyclerView 滚动不触发窗口 OnScrollChanged，底栏玻璃靠这个回调重录
-        (m as? MomentsFragment)?.onContentScrolled = { glassBackdrop?.invalidate() }
-        val st = settingsFragment ?: com.lanhang.lite.settings.SettingsFragment().also {
-            settingsFragment = it
-            tx.add(R.id.fragmentContainer, it, TAG_SETTINGS)
-        }
-        when (tab) {
+        // 按需懒创建 Fragment：冷启动只初始化当前 Tab（课表），避免把工作/成绩/工作圈/设置
+        // 全部一次性拉起并触发网络请求；已创建的通过 hide/show 保留滚动与状态。
+        val target: Fragment = when (tab) {
             TAB_WORK -> {
-                tx.hide(s).hide(g).hide(m).hide(st).show(w)
                 showToolbarMain(getString(R.string.tab_work))
+                workFragment ?: com.lanhang.lite.oa.OaHallFragment().also {
+                    workFragment = it
+                    tx.add(R.id.fragmentContainer, it, TAG_WORK)
+                }
             }
             TAB_MOMENTS -> {
-                tx.hide(s).hide(g).hide(w).hide(st).show(m)
                 showToolbarMain(getString(R.string.tab_moments))
-                // 已经在这个 Tab 上再点一次 → 回顶；从别的 Tab 切过来不动滚动位置
-                if (previousTab == TAB_MOMENTS) {
-                    (m as? MomentsFragment)?.onTabReselect()
-                } else {
-                    (m as? MomentsFragment)?.onTabSelected()
+                val m = momentsFragment ?: MomentsFragment().also {
+                    momentsFragment = it
+                    tx.add(R.id.fragmentContainer, it, TAG_MOMENTS)
                 }
-                // 切到工作圈才看得见铃铛，这时候顺手刷一次未读（节流）
-                refreshUnreadBadge()
+                // 工作圈的 RecyclerView 滚动不触发窗口 OnScrollChanged，底栏玻璃靠这个回调重录
+                (m as? MomentsFragment)?.onContentScrolled = { invalidateGlassBackdrop() }
+                m
             }
             TAB_SETTINGS -> {
-                tx.hide(s).hide(g).hide(w).hide(m).show(st)
                 showToolbarMain(getString(R.string.tab_settings))
+                settingsFragment ?: com.lanhang.lite.settings.SettingsFragment().also {
+                    settingsFragment = it
+                    tx.add(R.id.fragmentContainer, it, TAG_SETTINGS)
+                }
             }
             else -> {
-                tx.hide(g).hide(w).hide(m).hide(st).show(s)
                 showToolbarMain(getString(R.string.tab_schedule))
+                scheduleFragment ?: com.lanhang.lite.schedule.ScheduleFragment().also {
+                    scheduleFragment = it
+                    tx.add(R.id.fragmentContainer, it, TAG_SCHEDULE)
+                }
             }
         }
+        for (f in listOfNotNull(scheduleFragment, workFragment, gradesFragment, momentsFragment, settingsFragment)) {
+            if (f !== target && !f.isHidden) tx.hide(f)
+        }
+        if (target.isHidden) tx.show(target)
         // Finish show/hide before sampling; otherwise the next frame can still contain
         // the previous fragment and leave that image in the glass backdrop.
         tx.commitNow()
-        glassBackdrop?.invalidate()
+        invalidateGlassBackdrop()
+        // 切到工作圈 Tab 时的行为放在 commitNow 之后（首次 add 时 view 已就绪，二次切回分选/重选）
+        if (tab == TAB_MOMENTS) {
+            val m = target as? MomentsFragment
+            if (previousTab == TAB_MOMENTS) {
+                m?.onTabReselect()
+            } else {
+                m?.onTabSelected()
+            }
+            refreshUnreadBadge()
+        }
         // M3 fade through 的「入」阶段（210ms, emphasizedDecelerate）：commitNow 之后对目标页淡入。
         // 不能用 FragmentTransaction.setTransition —— commitNow 下不播放，且会打乱底栏当帧采样。
         // 目标取 tabFadeTarget（课表只淡内容层），不是一律 Fragment 根视图。
@@ -430,7 +437,7 @@ class MainActivity : AppCompatActivity() {
         val rebuild = {
             fm.beginTransaction().hide(st).show(g).commitNow()
             showToolbarSub(getString(R.string.tab_grades), onBack = { closeGradesFromSettings() })
-            glassBackdrop?.invalidate()
+            invalidateGlassBackdrop()
             // 被藏起来的那个视图把 alpha 补回实底（fadeThrough 会给 host 归位，
             // 但中途被打断时可能停在半透明，下次 show 出来就是「隐身」）
             st.view?.alpha = 1f
@@ -451,7 +458,7 @@ class MainActivity : AppCompatActivity() {
         val rebuild = {
             fm.beginTransaction().hide(g).show(st).commitNow()
             showToolbarMain(getString(R.string.tab_settings))
-            glassBackdrop?.invalidate()
+            invalidateGlassBackdrop()
             g.view?.alpha = 1f
             st.view?.let { Motion.fadeIn(this, it) }
             Unit

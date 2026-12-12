@@ -32,4 +32,22 @@
     <string name="error_schedule_request">Schedule request failed</string>
     <string name="error_user_missing">Not signed in (no user id)</string>
     <string name="oa_hall_no_login">Your session has expired, please sign in again</string>
+    <string name="diag_probe_main">School main API</string>
+    <string name="diag_probe_gateway">Unified auth gateway</string>
+    <string name="diag_probe_miniapp">Schedule service</string>
+    <string name="diag_probe_ok">OK</string>
+    <string name="diag_err_dns">Cannot resolve host. Carrier DNS may lack this record; try another network or campus Wi-Fi</string>
+    <string name="diag_err_timeout">Connection timed out. Cannot reach the school server (often blocked on cellular); try campus Wi-Fi or VPN</string>
+    <string name="diag_err_refused">Connection refused. The server may restrict this network source; try another network</string>
+    <string name="diag_err_ssl">TLS handshake interrupted, likely HTTPS interference; try another network or VPN</string>
+    <string name="diag_err_reset">Connection reset, likely restricted by carrier network; try campus Wi-Fi or VPN</string>
+    <string name="diag_err_unreachable">Cannot connect to the school server from your current network</string>
+    <string name="diag_err_other">Request failed: %1$s</string>
+    <string name="diag_net_unknown">Unknown</string>
+    <string name="diag_net_none">No network</string>
+    <string name="diag_net_wifi">Wi-Fi</string>
+    <string name="diag_net_cellular">Cellular</string>
+    <string name="diag_net_ethernet">Ethernet</string>
+    <string name="diag_net_vpn">VPN</string>
+    <string name="diag_net_other">Other network</string>
 </resources>

@@ -94,12 +94,14 @@ object MiniappApi {
             body = fetchOnce(url)
         }
         Log.d(TAG, "fetchCommon $dumpName len=${body.length}")
-        // 存到应用私有目录便于 run-as 拉取
-        try {
-            val f = java.io.File(appContext.filesDir, "$dumpName.json")
-            f.writeText(body, Charsets.UTF_8)
-        } catch (e: Exception) {
-            Log.e(TAG, "save failed: $e")
+        // 仅 debug 包落盘原始响应便于 run-as 拉取，release 不留冗余文件
+        if (ApiClient.isDebuggable(appContext)) {
+            try {
+                val f = java.io.File(appContext.filesDir, "$dumpName.json")
+                f.writeText(body, Charsets.UTF_8)
+            } catch (e: Exception) {
+                Log.e(TAG, "save failed: $e")
+            }
         }
         return body
     }

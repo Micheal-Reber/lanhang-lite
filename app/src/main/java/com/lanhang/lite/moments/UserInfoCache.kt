@@ -112,6 +112,11 @@ object UserInfoCache {
         }
     }
 
+    fun clear() {
+        cache.clear()
+        retried.clear()
+    }
+
     /**
      * 自己的兜底资料：姓名登录时就有，头像用登录/设置页缓存的地址（`Session.avatarUrl`）。
      *

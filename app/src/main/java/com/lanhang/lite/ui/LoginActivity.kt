@@ -73,7 +73,15 @@ class LoginActivity : AppCompatActivity() {
         lifecycleScope.launch {
             try {
                 val info = withContext(Dispatchers.IO) {
-                    val login = RceApi.login(username, password, Session.deviceId(this@LoginActivity))
+                    val rsaKey = runCatching {
+                        RceApi.configurationAll().features?.security?.password_public_key_rsa
+                    }.getOrNull()
+                    val login = RceApi.login(
+                        username,
+                        password,
+                        Session.deviceId(this@LoginActivity),
+                        rsaKey,
+                    )
                     Session.username = username
                     Session.userId = login.staffInfo?.userId ?: ""
                     Session.name = login.staffInfo?.name ?: ""
@@ -103,7 +111,7 @@ class LoginActivity : AppCompatActivity() {
                 toast(getString(R.string.login_network_error, e.userDetail(this@LoginActivity)))
                 // 网络类失败（不是账号密码问题）：顺手自检一次，直接告诉用户卡在哪一步。
                 // 移动数据下部分用户连不上学校接口，光说「网络异常」等于没说。
-                if (e.networkHint() != null) showNetworkDiagnosis()
+                if (e.networkHint(this@LoginActivity) != null) showNetworkDiagnosis()
             } finally {
                 binding.loginButton.isEnabled = true
             }

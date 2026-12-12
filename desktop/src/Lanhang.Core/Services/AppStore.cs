@@ -49,7 +49,9 @@ public sealed class AppStore
     {
         try
         {
-            File.WriteAllText(_path, _root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+            StoragePaths.WriteTextAtomic(
+                _path,
+                _root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
         }
         catch
         {

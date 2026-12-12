@@ -1228,4 +1228,12 @@
     <string name="default_room">Room</string>
     <string name="fluid_coloros_countdown">Starts in %1$d min</string>
     <string name="fluid_coloros_capsule">In %1$d min</string>
+
+    <!-- Actionable network error hints (Errors.networkHint) -->
+    <string name="error_net_dns">Cannot resolve server host, likely a carrier DNS issue; try campus Wi-Fi or another network</string>
+    <string name="error_net_timeout">Connection timed out, your network cannot reach the school server; try campus Wi-Fi or VPN</string>
+    <string name="error_net_refused">Connection refused, the server may restrict this network; try campus Wi-Fi or VPN</string>
+    <string name="error_net_ssl">TLS handshake interrupted, likely HTTPS interference; try another network or VPN</string>
+    <string name="error_net_reset">Connection reset, likely blocked by network policy; try campus Wi-Fi or VPN</string>
+    <string name="error_net_with_cause">%1$s (%2$s)</string>
 </resources>

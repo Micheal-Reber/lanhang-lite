@@ -41,6 +41,9 @@ object ApiClient {
         val httpOnly: Boolean = false
     )
 
+    private fun cookieKey(domain: String, name: String, path: String): String =
+        "$domain|$name|$path"
+
     fun init(context: Context) {
         debugContext = context.applicationContext
         cookieSp = context.getSharedPreferences("lanhang_cookies", Context.MODE_PRIVATE)
@@ -52,13 +55,15 @@ object ApiClient {
             .cookieJar(object : CookieJar {
                 override fun saveFromResponse(url: HttpUrl, list: List<Cookie>) {
                     for (cookie in list) {
-                        val key = "${cookie.domain}|${cookie.name}"
+                        val key = cookieKey(cookie.domain, cookie.name, cookie.path)
+                        val legacyKey = "${cookie.domain}|${cookie.name}"
                         if (cookie.expiresAt > System.currentTimeMillis()) {
                             cookies[key] = cookie
-                            persist(cookie)
+                            persist(cookie, key, legacyKey)
                         } else {
                             cookies.remove(key)
-                            cookieSp?.edit()?.remove(key)?.apply()
+                            cookies.remove(legacyKey)
+                            cookieSp?.edit()?.remove(key)?.remove(legacyKey)?.apply()
                         }
                         appendDebug("SET $url -> ${cookie.name} (domain=${cookie.domain}, path=${cookie.path}, expiresAt=${cookie.expiresAt})")
                     }
@@ -73,26 +78,27 @@ object ApiClient {
 
     private fun loadCookies() {
         val sp = cookieSp ?: return
-        for ((key, raw) in sp.all) {
+        for ((_, raw) in sp.all) {
             try {
                 val stored = gson.fromJson(raw as? String ?: continue, StoredCookie::class.java)
                 if (stored?.name == null || stored.domain == null) continue
                 if (stored.expiresAt in 1 until System.currentTimeMillis()) continue
+                val path = stored.path ?: "/"
                 val builder = Cookie.Builder()
                     .name(stored.name)
                     .value(stored.value.orEmpty())
-                    .path(stored.path ?: "/")
+                    .path(path)
                     .domain(stored.domain)
                 if (stored.secure) builder.secure()
                 if (stored.httpOnly) builder.httpOnly()
                 if (stored.expiresAt > 0) builder.expiresAt(stored.expiresAt)
-                cookies[key] = builder.build()
+                cookies[cookieKey(stored.domain, stored.name, path)] = builder.build()
             } catch (_: Exception) {
             }
         }
     }
 
-    private fun persist(cookie: Cookie) {
+    private fun persist(cookie: Cookie, key: String, legacyKey: String) {
         val stored = StoredCookie(
             domain = cookie.domain,
             name = cookie.name,
@@ -103,7 +109,8 @@ object ApiClient {
             httpOnly = cookie.httpOnly
         )
         cookieSp?.edit()
-            ?.putString("${cookie.domain}|${cookie.name}", gson.toJson(stored))
+            ?.remove(legacyKey)
+            ?.putString(key, gson.toJson(stored))
             ?.apply()
     }
 
@@ -130,7 +137,7 @@ object ApiClient {
     }
 
     /** 只在可调试的安装包（debug / 带 debuggable 标记）里生效 */
-    private fun isDebuggable(context: Context): Boolean =
+    internal fun isDebuggable(context: Context): Boolean =
         (context.applicationInfo.flags and
             android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
 
@@ -153,9 +160,7 @@ object ApiClient {
      * 前面做的一切就白费了。
      */
     fun hasMiniappSession(): Boolean =
-        cookies.keys.any { it.contains("miniapp") || it.contains(SESSION_DOMAIN_MARK) }
-
-    private const val SESSION_DOMAIN_MARK = "nchu.edu.cn"
+        cookies.values.any { it.domain.contains("miniapp", ignoreCase = true) }
 
     fun clearCookies() {
         cookies.clear()

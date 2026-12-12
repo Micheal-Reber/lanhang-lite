@@ -3,6 +3,7 @@ package com.lanhang.lite.net
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import com.lanhang.lite.engine.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -51,12 +52,8 @@ object NetworkDoctor {
         val probes: List<Probe>
     ) {
         /** 登录能不能成的关键：主接口通不通 */
-        val mainApiOk: Boolean get() = probes.firstOrNull { it.label == LABEL_MAIN }?.ok == true
+        val mainApiOk: Boolean get() = probes.firstOrNull()?.ok == true
     }
-
-    private const val LABEL_MAIN = "学校主接口"
-    private const val LABEL_GATEWAY = "统一身份"
-    private const val LABEL_MINIAPP = "课表服务"
 
     /** 单项探测的超时：自检要在几秒内出结果，不能让用户干等 */
     private const val PROBE_TIMEOUT_MS = 6_000L
@@ -93,24 +90,34 @@ object NetworkDoctor {
         }
 
         val probes = coroutineScope {
-            val main = async { probe(LABEL_MAIN) { request(ApiClient.BASE_URL + "/configuration/all") } }
-            val gateway = async {
-                probe(LABEL_GATEWAY) { request("http://go.nchu.edu.cn/?id=78") }
+            val main = async {
+                probe(context, context.getString(R.string.diag_probe_main)) {
+                    request(ApiClient.BASE_URL + ApiClient.API_PREFIX + "/configuration/all")
+                }
             }
-            val mini = async { probe(LABEL_MINIAPP) { request("http://miniapp.app.nchu.edu.cn/") } }
+            val gateway = async {
+                probe(context, context.getString(R.string.diag_probe_gateway)) {
+                    request("http://go.nchu.edu.cn/?id=78")
+                }
+            }
+            val mini = async {
+                probe(context, context.getString(R.string.diag_probe_miniapp)) {
+                    request("http://miniapp.app.nchu.edu.cn/")
+                }
+            }
             listOf(main.await(), gateway.await(), mini.await())
         }
 
         Report(netLabel, metered, dnsOk, probes)
     }
 
-    private suspend fun probe(label: String, block: suspend () -> Unit) = withContext(Dispatchers.IO) {
+    private suspend fun probe(context: Context, label: String, block: suspend () -> Unit) = withContext(Dispatchers.IO) {
         val start = System.currentTimeMillis()
         try {
             block()
-            Probe(label, true, "正常", System.currentTimeMillis() - start)
+            Probe(label, true, context.getString(R.string.diag_probe_ok), System.currentTimeMillis() - start)
         } catch (e: Exception) {
-            Probe(label, false, explain(e), System.currentTimeMillis() - start)
+            Probe(label, false, explain(context, e), System.currentTimeMillis() - start)
         }
     }
 
@@ -127,23 +134,18 @@ object NetworkDoctor {
      *
      * **不给可执行建议的报错等于没报错** —— 所以每条都带上「你该做什么」。
      */
-    private fun explain(e: Exception): String = when (e) {
-        is UnknownHostException ->
-            "域名解析不到。可能是运营商 DNS 没有这个记录，换个网络或用校园网试试"
-        is java.net.SocketTimeoutException ->
-            "连接超时。你的网络到学校服务器这条路不通（移动数据常常不通），试试校园网或 VPN"
-        is java.net.ConnectException ->
-            "连接被拒绝。服务器可能限制了这类网络来源，换个网络试试"
-        is javax.net.ssl.SSLHandshakeException ->
-            "加密握手被打断，通常是运营商在干扰 HTTPS，试试别的网络或 VPN"
-        is java.net.SocketException ->
-            "连接被中断。运营商网络限制的可能性大，试试校园网或 VPN"
+    private fun explain(context: Context, e: Exception): String = when (e) {
+        is UnknownHostException -> context.getString(R.string.diag_err_dns)
+        is java.net.SocketTimeoutException -> context.getString(R.string.diag_err_timeout)
+        is java.net.ConnectException -> context.getString(R.string.diag_err_refused)
+        is javax.net.ssl.SSLHandshakeException -> context.getString(R.string.diag_err_ssl)
+        is java.net.SocketException -> context.getString(R.string.diag_err_reset)
         else -> {
             val msg = e.message.orEmpty()
             if (msg.contains("Failed to connect", true) || msg.contains("ECONNRESET", true)) {
-                "连不上学校服务器，你的网络可能无法访问校园网接口"
+                context.getString(R.string.diag_err_unreachable)
             } else {
-                "请求失败：${msg.take(60).ifBlank { e.javaClass.simpleName }}"
+                context.getString(R.string.diag_err_other, msg.take(60).ifBlank { e.javaClass.simpleName })
             }
         }
     }
@@ -151,16 +153,16 @@ object NetworkDoctor {
     /** 当前是 WiFi 还是移动数据 —— 移动数据是本问题的高发场景，提示里要点名 */
     private fun networkType(context: Context): Pair<String, Boolean> {
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
-            ?: return "未知" to false
+            ?: return context.getString(R.string.diag_net_unknown) to false
         val caps = cm.getNetworkCapabilities(cm.activeNetwork)
-            ?: return "无网络" to false
+            ?: return context.getString(R.string.diag_net_none) to false
         val metered = cm.isActiveNetworkMetered
         val label = when {
-            caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "Wi-Fi"
-            caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "移动数据"
-            caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "有线"
-            caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) -> "VPN"
-            else -> "其他网络"
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> context.getString(R.string.diag_net_wifi)
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> context.getString(R.string.diag_net_cellular)
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> context.getString(R.string.diag_net_ethernet)
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) -> context.getString(R.string.diag_net_vpn)
+            else -> context.getString(R.string.diag_net_other)
         }
         return label to metered
     }

@@ -68,8 +68,9 @@ public sealed class CookieJar
         {
             lock (_lock)
             {
-                File.WriteAllText(_path, JsonSerializer.Serialize(_cookies,
-                    new JsonSerializerOptions { WriteIndented = true }));
+                StoragePaths.WriteTextAtomic(
+                    _path,
+                    JsonSerializer.Serialize(_cookies, new JsonSerializerOptions { WriteIndented = true }));
             }
         }
         catch
@@ -227,7 +228,7 @@ public sealed class CookieJar
     {
         lock (_lock)
         {
-            return _cookies.Any(c => c.Domain.Contains("miniapp") || c.Domain.Contains("nchu.edu.cn"));
+            return _cookies.Any(c => c.Domain.Contains("miniapp", StringComparison.OrdinalIgnoreCase));
         }
     }
 

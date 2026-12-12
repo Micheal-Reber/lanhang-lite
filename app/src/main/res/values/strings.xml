@@ -1237,4 +1237,12 @@
     <string name="default_room">上课地点</string>
     <string name="fluid_coloros_countdown">%1$d 分钟后上课</string>
     <string name="fluid_coloros_capsule">%1$d 分钟后</string>
+
+    <!-- 网络异常分级提示（Errors.networkHint） -->
+    <string name="error_net_dns">域名解析不到，可能是运营商网络的问题；换校园网或其他网络再试</string>
+    <string name="error_net_timeout">连接超时，你的网络到学校服务器这条路不通；试试校园网或 VPN</string>
+    <string name="error_net_refused">连接被拒绝，服务器可能限制了这类网络来源；试试校园网或 VPN</string>
+    <string name="error_net_ssl">加密连接被打断，通常是运营商在干扰 HTTPS；换个网络或用 VPN</string>
+    <string name="error_net_reset">连接被中断，网络限制的可能性大；试试校园网或 VPN</string>
+    <string name="error_net_with_cause">%1$s（%2$s）</string>
 </resources>

@@ -218,6 +218,13 @@ class FluidCloudService : Service() {
 
         fun requestStop(context: android.content.Context, reconciliation: Boolean = false) {
             if (reconciliation && FluidCastState.testCasting) return
+            if (!FluidCastState.casting) {
+                runCatching { context.stopService(Intent(context, FluidCloudService::class.java)) }
+                cancelVivoCard(context)
+                androidx.core.app.NotificationManagerCompat.from(context)
+                    .cancel(ReminderNotify.NOTIFY_BEFORE_CLASS)
+                return
+            }
             val intent = Intent(context, FluidCloudService::class.java).setAction(ACTION_STOP)
                 .putExtra(EXTRA_RECONCILE, reconciliation)
             try {
