@@ -8,6 +8,7 @@ import android.os.Handler
 import android.os.Looper
 import android.text.SpannableStringBuilder
 import android.text.Spanned
+import android.text.TextUtils
 import android.text.TextPaint
 import android.text.method.LinkMovementMethod
 import android.text.style.ClickableSpan
@@ -84,7 +85,8 @@ class MomentAdapter(
      */
     private val onDelete: ((MomentItem) -> Unit)? = null,
     private val commentsPreviewLimit: Int = Int.MAX_VALUE,
-    private val onViewAllComments: ((MomentItem) -> Unit)? = null
+    private val onViewAllComments: ((MomentItem) -> Unit)? = null,
+    private val collapseLongText: Boolean = true
 ) : RecyclerView.Adapter<MomentAdapter.VH>() {
 
     val items = mutableListOf<MomentItem>()
@@ -182,6 +184,7 @@ class MomentAdapter(
         private val tvSub: TextView = itemView.findViewById(R.id.tvSub)
         private val tvTime: TextView = itemView.findViewById(R.id.tvTime)
         private val tvText: TextView = itemView.findViewById(R.id.tvText)
+        private val tvTextExpand: TextView = itemView.findViewById(R.id.tvTextExpand)
         private val tvFilterTag: TextView = itemView.findViewById(R.id.tvFilterTag)
         private val rvImages: RecyclerView = itemView.findViewById(R.id.rvImages)
         private val ivLikesSummary: ImageView = itemView.findViewById(R.id.ivLikesSummary)
@@ -202,13 +205,17 @@ class MomentAdapter(
 
         fun bind(item: MomentItem) {
             val ctx = itemView.context
+            ivLike.animate().cancel()
+            ivLike.scaleX = 1f
+            ivLike.scaleY = 1f
             val isMine = item.feed.user_id == Session.userId
             val user = UserInfoCache.get(item.feed.user_id)
             val name = user?.name?.takeIf { it.isNotBlank() }
             val label = name ?: ctx.getString(R.string.moments_anonymous)
             tvName.text = label
-            val sub = listOfNotNull(user?.depart_name, user?.duty_name)
-                .filter { it.isNotBlank() }.joinToString(" · ")
+            val department = user?.depart_name?.trim()?.takeIf { it.isNotEmpty() }
+            val duty = user?.duty_name?.trim()?.takeIf { it.isNotEmpty() && it.any { ch -> !ch.isDigit() } }
+            val sub = listOfNotNull(department, duty).distinct().joinToString(" · ")
             tvSub.text = sub
             tvSub.visibility = if (sub.isEmpty()) View.GONE else View.VISIBLE
 
@@ -216,7 +223,7 @@ class MomentAdapter(
             // 地址走 bestPortrait（大图优先），主地址失败时 AvatarView 会自动试 altPortrait
             ivAvatar.bind(label, user?.bestPortrait, user?.altPortrait)
 
-            tvTime.text = item.feed.create_dt?.let { timeFormat.format(Date(it)) }.orEmpty()
+            tvTime.text = item.feed.create_dt?.let(::formatMomentTime).orEmpty()
 
             val text = item.content.text.orEmpty()
             // 搜索页高亮：命中的片段铺一层 accent 底色，文字颜色不动（深色模式也读得清）
@@ -226,6 +233,32 @@ class MomentAdapter(
                 MomentTextMatcher.highlight(text, highlightWords, accentColor())
             }
             tvText.visibility = if (text.isBlank()) View.GONE else View.VISIBLE
+            tvText.maxLines = if (collapseLongText) COLLAPSED_TEXT_LINES else Int.MAX_VALUE
+            tvText.ellipsize = if (collapseLongText) TextUtils.TruncateAt.END else null
+            tvTextExpand.visibility = View.GONE
+            tvTextExpand.setOnClickListener(null)
+            if (!text.isBlank() && collapseLongText) {
+                val boundText = tvText.text
+                tvText.post {
+                    // Check the actual rendered line, so font scale and device width are respected.
+                    val isTruncated = tvText.layout?.let { layout ->
+                        layout.lineCount >= COLLAPSED_TEXT_LINES &&
+                            layout.getEllipsisCount(layout.lineCount - 1) > 0
+                    } == true
+                    if (tvText.text == boundText) {
+                        tvTextExpand.visibility = if (isTruncated) View.VISIBLE else View.GONE
+                        tvTextExpand.text = ctx.getString(R.string.moments_expand_text)
+                        tvTextExpand.setOnClickListener {
+                            val expanded = tvText.maxLines != Int.MAX_VALUE
+                            tvText.maxLines = if (expanded) Int.MAX_VALUE else COLLAPSED_TEXT_LINES
+                            tvText.ellipsize = if (expanded) null else TextUtils.TruncateAt.END
+                            tvTextExpand.text = ctx.getString(
+                                if (expanded) R.string.moments_expand_text else R.string.moments_collapse_text
+                            )
+                        }
+                    }
+                }
+            }
             tvText.setOnLongClickListener(
                 if (text.isBlank()) null else View.OnLongClickListener {
                     val clipboard = ctx.getSystemService(ClipboardManager::class.java)
@@ -314,7 +347,16 @@ class MomentAdapter(
             ivLike.imageTintList = androidx.core.content.ContextCompat.getColorStateList(itemView.context, tintRes)
             tvComment.text = ctx.getString(R.string.moments_comment_count, visibleComments.size)
 
-            llLike.setOnClickListener { onLike(item) }
+            llLike.setOnClickListener {
+                ivLike.animate().cancel()
+                ivLike.scaleX = 1f
+                ivLike.scaleY = 1f
+                ivLike.animate().scaleX(1.18f).scaleY(1.18f).setDuration(110)
+                    .withEndAction {
+                        ivLike.animate().scaleX(1f).scaleY(1f).setDuration(130).start()
+                    }.start()
+                onLike(item)
+            }
             llComment.setOnClickListener { onComment(item) }
 
             // 删除自己的动态：右下角文字键 + 长按动态行，两条入口都交给宿主的二次确认。
@@ -556,7 +598,36 @@ class MomentAdapter(
     }
 
     companion object {
-        private val timeFormat = SimpleDateFormat("MM-dd HH:mm", Locale.getDefault())
+        private const val COLLAPSED_TEXT_LINES = 8
+
+        private fun formatMomentTime(timestamp: Long): String {
+            val now = System.currentTimeMillis()
+            val delta = now - timestamp
+            if (delta in 0 until 60_000) return "刚刚"
+            if (delta in 60_000 until 3_600_000) return "${delta / 60_000} 分钟前"
+            val date = Date(timestamp)
+            val current = java.util.Calendar.getInstance()
+            val posted = java.util.Calendar.getInstance().apply { time = date }
+            val format = when {
+                current.get(java.util.Calendar.YEAR) == posted.get(java.util.Calendar.YEAR) &&
+                    current.get(java.util.Calendar.DAY_OF_YEAR) == posted.get(java.util.Calendar.DAY_OF_YEAR) ->
+                    SimpleDateFormat("'今天' HH:mm", Locale.getDefault())
+                else -> {
+                    val yesterday = (current.clone() as java.util.Calendar).apply {
+                        add(java.util.Calendar.DAY_OF_YEAR, -1)
+                    }
+                    when {
+                        yesterday.get(java.util.Calendar.YEAR) == posted.get(java.util.Calendar.YEAR) &&
+                            yesterday.get(java.util.Calendar.DAY_OF_YEAR) == posted.get(java.util.Calendar.DAY_OF_YEAR) ->
+                            SimpleDateFormat("'昨天' HH:mm", Locale.getDefault())
+                        current.get(java.util.Calendar.YEAR) == posted.get(java.util.Calendar.YEAR) ->
+                            SimpleDateFormat("MM-dd HH:mm", Locale.getDefault())
+                        else -> SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault())
+                    }
+                }
+            }
+            return format.format(date)
+        }
 
         /**
          * 整行点击的延迟。必须**长过 GestureDetector 的 300ms 双击窗口**，

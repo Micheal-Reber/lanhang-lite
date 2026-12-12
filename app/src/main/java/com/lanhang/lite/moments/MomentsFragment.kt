@@ -581,7 +581,7 @@ class MomentsFragment : Fragment() {
 
 
     companion object {
-        private const val TIMELINE_COMMENT_PREVIEW_LIMIT = 2
+        private const val TIMELINE_COMMENT_PREVIEW_LIMIT = 5
         /** 整页被滤光时最多自动续翻几次（规则极严时不至于把时间线翻穿） */
         private const val MAX_AUTO_LOADS = 5
     }

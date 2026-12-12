@@ -67,6 +67,17 @@
             android:layout_marginTop="@dimen/space_md"
             android:textAppearance="@style/TextAppearance.Lanhang.BodyMedium"
             android:textColor="?attr/colorOnSurface"
+            android:lineSpacingExtra="4dp"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/tvTextExpand"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:minHeight="@dimen/touch_target_min"
+            android:gravity="center_vertical"
+            android:textAppearance="@style/TextAppearance.Lanhang.LabelLarge"
+            android:textColor="?attr/colorPrimary"
             android:visibility="gone" />
 
         <!--
@@ -102,7 +113,9 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="@dimen/space_sm"
+            android:background="@drawable/bg_moment_interact"
             android:orientation="vertical"
+            android:padding="@dimen/space_sm"
             android:visibility="gone">
 
             <LinearLayout
@@ -200,10 +213,11 @@
                 android:id="@+id/llLike"
                 android:layout_width="wrap_content"
                 android:layout_height="@dimen/touch_target_min"
-                android:background="@null"
+                android:minWidth="@dimen/touch_target_min"
+                android:background="?attr/selectableItemBackground"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:paddingStart="@dimen/space_md"
+                android:paddingStart="0dp"
                 android:paddingEnd="@dimen/space_md">
 
                 <ImageView
@@ -226,17 +240,19 @@
                 android:id="@+id/llComment"
                 android:layout_width="wrap_content"
                 android:layout_height="@dimen/touch_target_min"
-                android:background="@null"
+                android:minWidth="@dimen/touch_target_min"
+                android:background="?attr/selectableItemBackground"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:paddingStart="@dimen/space_md"
+                android:paddingStart="0dp"
                 android:paddingEnd="@dimen/space_md">
 
                 <ImageView
                     android:layout_width="@dimen/icon_md"
                     android:layout_height="@dimen/icon_md"
                     android:contentDescription="@string/moments_cd_comment"
-                    android:src="@drawable/ic_mode_comment" />
+                    android:src="@drawable/ic_mode_comment"
+                    app:tint="?attr/colorOnSurfaceVariant" />
 
                 <TextView
                     android:id="@+id/tvComment"

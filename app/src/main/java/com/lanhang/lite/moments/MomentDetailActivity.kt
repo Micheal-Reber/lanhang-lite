@@ -82,6 +82,7 @@ class MomentDetailActivity : AppCompatActivity() {
             onReply = { item, userId -> actions.askComment(item, userId) },
             onCommentLongPress = { item, comment -> actions.onCommentLongPress(item, comment) },
             onUser = { userId -> UserProfileActivity.start(this, userId) },
+            collapseLongText = false,
             // 详情页删掉自己发的动态后没有内容可留，直接关页
             onDelete = { item -> actions.askDeletePost(item) { finish() } }
         )
