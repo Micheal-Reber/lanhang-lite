@@ -2000,8 +2000,12 @@ object ImClient {
 
                 override fun onError(message: Message?, e: RongIMClient.ErrorCode?) {
                     Log.w(TAG, "send error=$e")
-                    markState(peerId, isGroup, key, ImMessage.STATE_FAILED, describeSendError(e))
-                    error = text(R.string.im_err_send_failed, e?.name ?: text(R.string.im_unknown_error))
+                    val reason = describeSendError(e)
+                    markState(peerId, isGroup, key, ImMessage.STATE_FAILED, reason)
+                    error = text(
+                        R.string.im_err_send_failed,
+                        reason ?: e?.name ?: text(R.string.im_unknown_error),
+                    )
                 }
             }
         )
@@ -2823,6 +2827,18 @@ object ImClient {
     private fun describeSendError(e: RongIMClient.ErrorCode?): String? = when (e?.name) {
         "RC_MSG_SIZE_OUT_OF_LIMIT", "MSG_SIZE_OUT_OF_LIMIT" ->
             text(R.string.im_err_msg_too_large)
+        "RC_NET_UNAVAILABLE", "RC_NET_CHANNEL_INVALID", "RC_CLIENT_NOT_INIT" ->
+            text(R.string.im_err_send_network)
+        "MSG_SEND_OVER_TIME", "RC_MSG_SEND_OVER_TIME" ->
+            text(R.string.im_err_send_timeout)
+        "RC_MSG_SEND_OVERFREQUENCY", "RC_REQUEST_INTERCEPTED" ->
+            text(R.string.im_err_send_rate_limit)
+        "REJECTED_BY_BLACKLIST" ->
+            text(R.string.im_err_send_blocked)
+        "NOT_IN_GROUP", "FORBIDDEN_IN_GROUP" ->
+            text(R.string.im_err_send_no_group_perm)
+        "NOT_IN_CHATROOM", "FORBIDDEN_IN_CHATROOM" ->
+            text(R.string.im_err_send_no_permission)
         else -> null
     }
 

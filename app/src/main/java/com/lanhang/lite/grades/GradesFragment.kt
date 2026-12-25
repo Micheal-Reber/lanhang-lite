@@ -12,6 +12,7 @@ import androidx.core.view.isVisible
 import androidx.core.view.updatePadding
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
+import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.chip.Chip
@@ -143,10 +144,20 @@ class GradesFragment : Fragment() {
     }
 
     private fun loadScores(term: String, network: Boolean) {
-        if (loading || term.isEmpty()) return
+        if (term.isEmpty()) return
         val screen = _binding ?: return
+        if (loading) {
+            if (network) screen.swipe.isRefreshing = false
+            return
+        }
         loading = true
-        if (network) screen.swipe.isRefreshing = true else screen.progress.show()
+        // 互斥展示：下拉/切学期只用顶部刷新圈；首次无数据加载只用居中转圈
+        if (network) {
+            screen.progress.hide()
+            screen.swipe.isRefreshing = true
+        } else if (!screen.swipe.isRefreshing) {
+            screen.progress.show()
+        }
         viewLifecycleOwner.lifecycleScope.launch {
             try {
                 var data = withContext(Dispatchers.IO) { GradesRepository.loadCachedScores(term) }
@@ -228,9 +239,27 @@ private class GradeAdapter : RecyclerView.Adapter<GradeAdapter.VH>() {
     val items = mutableListOf<GradeItem>()
 
     fun submit(list: List<GradeItem>) {
+        val old = items.toList()
+        val diff = DiffUtil.calculateDiff(object : DiffUtil.Callback() {
+            override fun getOldListSize(): Int = old.size
+            override fun getNewListSize(): Int = list.size
+            override fun areItemsTheSame(oldPos: Int, newPos: Int): Boolean {
+                val a = old[oldPos]
+                val b = list[newPos]
+                val codeA = a.courseCode.orEmpty()
+                val codeB = b.courseCode.orEmpty()
+                return if (codeA.isNotEmpty() && codeB.isNotEmpty()) {
+                    codeA == codeB && a.termId == b.termId
+                } else {
+                    a.courseName == b.courseName && a.termId == b.termId
+                }
+            }
+            override fun areContentsTheSame(oldPos: Int, newPos: Int): Boolean =
+                old[oldPos] == list[newPos]
+        })
         items.clear()
         items.addAll(list)
-        notifyDataSetChanged()
+        diff.dispatchUpdatesTo(this)
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {

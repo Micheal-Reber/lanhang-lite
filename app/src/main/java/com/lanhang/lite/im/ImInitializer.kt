@@ -7,11 +7,10 @@ import android.net.Uri
 import com.lanhang.lite.core.ImBridge
 
 /**
- * 把私信入口注入 [ImBridge]（2026-10-31）。
+ * 把私信入口注入 [ImBridge]（2026-10-31；2026-12-01 起已合并为单版本）。
  *
- * 用 ContentProvider 而不是在 Application 里判断包名：ContentProvider 的 onCreate 在
- * **Application.onCreate 之前**同步执行，早于任何 Activity，入口从第一帧起就是可用的；
- * 而且这份声明只存在于 `src/im/AndroidManifest.xml`，lite 变体的包里根本没有这个组件。
+ * 用 ContentProvider 而不是在 Application 里显式调用：ContentProvider 的 onCreate 在
+ * **Application.onCreate 之前**同步执行，早于任何 Activity，入口从第一帧起就是可用的。
  */
 class ImInitializer : ContentProvider() {
 

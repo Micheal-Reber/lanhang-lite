@@ -55,7 +55,7 @@
                         android:paddingEnd="@dimen/card_padding"
                         android:paddingBottom="@dimen/space_sm">
 
-                        <!-- 头像：照片取不到时自动退成姓名首字（AvatarView 内部处理） -->
+                        <!-- 头像：无地址或加载失败时显示中性人形剪影占位（AvatarView 内部处理） -->
                         <com.lanhang.lite.ui.AvatarView
                             android:id="@+id/ivAccountAvatar"
                             android:layout_width="@dimen/avatar_settings"

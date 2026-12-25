@@ -173,7 +173,6 @@ class MomentsFragment : Fragment() {
 
         // 视图重建（进程恢复/主题切换）后 adapter 必为空，不能因 savedInstanceState 跳过加载
         if (savedInstanceState == null || adapter.itemCount == 0) {
-            binding.progress.show()
             load(reset = true)
         }
     }
@@ -183,7 +182,6 @@ class MomentsFragment : Fragment() {
         if (_binding == null) return
         glassFab?.invalidate()
         if (loading || adapter.itemCount > 0) return
-        binding.progress.show()
         load(reset = true)
     }
 
@@ -274,14 +272,24 @@ class MomentsFragment : Fragment() {
      * 否则用户看到的是空白且滑不动。
      */
     private fun load(reset: Boolean) {
-        if (loading) return
+        if (loading) {
+            if (reset) binding.swipe.isRefreshing = false
+            return
+        }
         if (!reset && ended) return
         loading = true
         if (reset) {
             ended = false
             fromFeedId = null
             autoLoads = 0
-            binding.swipe.isRefreshing = true
+            // 列表为空（首载/重建）只显示居中转圈；已有内容时才用下拉刷新圈，避免双圈重叠
+            if (adapter.itemCount == 0) {
+                binding.swipe.isRefreshing = false
+                binding.progress.show()
+            } else {
+                binding.progress.hide()
+                binding.swipe.isRefreshing = true
+            }
         }
         viewLifecycleOwner.lifecycleScope.launch {
             var needMore = false

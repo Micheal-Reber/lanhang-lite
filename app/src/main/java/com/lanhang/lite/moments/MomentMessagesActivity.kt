@@ -124,7 +124,6 @@ class MomentMessagesActivity : AppCompatActivity() {
         binding.notifyBanner.setOnClickListener { onNotifyBannerClick() }
 
         setupFilters()
-        binding.progress.show()
         load(reset = true)
         maybeAskNotifyPermission()
     }
@@ -181,13 +180,23 @@ class MomentMessagesActivity : AppCompatActivity() {
     )
 
     private fun load(reset: Boolean) {
-        if (loading) return
+        if (loading) {
+            if (reset) binding.swipe.isRefreshing = false
+            return
+        }
         if (!reset && ended) return
         loading = true
         if (reset) {
             ended = false
             cursor = null
-            binding.swipe.isRefreshing = true
+            // 首屏空列表只显示居中转圈；已有内容时才用下拉刷新圈，避免双圈重叠
+            if (adapter.itemCount == 0) {
+                binding.swipe.isRefreshing = false
+                binding.progress.show()
+            } else {
+                binding.progress.hide()
+                binding.swipe.isRefreshing = true
+            }
         }
         lifecycleScope.launch {
             try {

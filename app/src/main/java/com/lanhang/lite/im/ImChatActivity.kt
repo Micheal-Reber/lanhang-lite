@@ -22,6 +22,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
+import android.text.util.Linkify
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.MotionEvent
@@ -39,6 +40,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import androidx.core.text.util.LinkifyCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
@@ -247,7 +249,7 @@ class ImChatActivity : AppCompatActivity() {
     }
 
     /**
-     * 录音权限（**只有 im 变体的清单里有这条**，见 `src/im/AndroidManifest.xml`）。
+     * 录音权限（私信语音消息用）。
      *
      * 🔴 授权回来**不自动开始录音**：弹权限框那一下手指早就抬起来了，
      * 自动开录只会在没人按着的情况下录 60 秒再误发一条。提示一句「按住说话」，
@@ -306,7 +308,11 @@ class ImChatActivity : AppCompatActivity() {
             applyComposerInsets()
             // 键盘一露头就把面板收掉：三者（键盘 / 表情 / 附件）同屏会把输入区顶掉半屏。
             // 刚点开面板的那 400ms 不算（键盘正在收起，ime 还是旧值），否则面板会被自己关掉
-            if (ime.bottom > 0 && !panelOpening) hidePanels()
+            if (ime.bottom > 0 && !panelOpening &&
+                (binding.emojiPanel.isVisible || binding.attachPanel.isVisible)
+            ) {
+                hidePanels()
+            }
             insets
         }
 
@@ -359,6 +365,7 @@ class ImChatActivity : AppCompatActivity() {
 
         // 输入条两态：文字模式（输入框 + 有字才出的发送键）/ 语音模式（按住说话 + ＋）
         syncComposerButtons()
+        setupLinkPasteFallback()
         binding.editText.doAfterTextChanged { syncComposerButtons() }
         binding.btnVoiceMode.setOnClickListener { setVoiceMode(!voiceMode) }
         binding.btnHold.setOnTouchListener { _, event -> onVoiceTouch(event) }
@@ -714,7 +721,43 @@ class ImChatActivity : AppCompatActivity() {
         binding.root.postDelayed({ panelOpening = false }, 400L)
     }
 
+    /**
+     * 兼容非纯文本剪贴板（如浏览器/其他 App 写入的 URI-only `ClipData` 或 `text/uri-list`）。
+     * 普通纯文本直接走 `remaining` 交给系统 EditText 处理，避免干扰撤销栈与光标体验。
+     */
+    private fun setupLinkPasteFallback() {
+        val mimeTypes = arrayOf("text/uri-list", "text/html", "text/*")
+        ViewCompat.setOnReceiveContentListener(binding.editText, mimeTypes) { _, payload ->
+            val split = payload.partition { item -> item.uri != null || item.text == null }
+            val handled = split.first
+            val remaining = split.second
+            if (handled != null) {
+                val clip = handled.clip
+                val inserted = buildString {
+                    for (i in 0 until clip.itemCount) {
+                        val item = clip.getItemAt(i)
+                        val piece = item.text?.takeIf { it.isNotBlank() }
+                            ?: item.uri?.toString()
+                            ?: item.coerceToText(this@ImChatActivity)
+                        if (piece.isNotEmpty()) {
+                            if (isNotEmpty()) append('\n')
+                            append(piece)
+                        }
+                    }
+                }
+                if (inserted.isNotEmpty()) {
+                    val edit = binding.editText
+                    val start = edit.selectionStart.coerceAtLeast(0)
+                    val end = edit.selectionEnd.coerceAtLeast(0)
+                    edit.text.replace(minOf(start, end), maxOf(start, end), inserted)
+                }
+            }
+            remaining
+        }
+    }
+
     private fun hidePanels() {
+        if (!binding.emojiPanel.isVisible && !binding.attachPanel.isVisible) return
         binding.emojiPanel.isVisible = false
         binding.attachPanel.isVisible = false
         applyComposerInsets()
@@ -722,24 +765,33 @@ class ImChatActivity : AppCompatActivity() {
 
     private fun applyComposerInsets() {
         val panelVisible = binding.emojiPanel.isVisible || binding.attachPanel.isVisible
-        binding.inputBar.setPadding(
-            binding.inputBar.paddingLeft,
-            binding.inputBar.paddingTop,
-            binding.inputBar.paddingRight,
-            inputBaseBottom + if (panelVisible) 0 else navBottomInset
-        )
-        binding.emojiPanel.setPadding(
-            binding.emojiPanel.paddingLeft,
-            binding.emojiPanel.paddingTop,
-            binding.emojiPanel.paddingRight,
-            emojiBaseBottom + if (binding.emojiPanel.isVisible) navBottomInset else 0
-        )
-        binding.attachPanel.setPadding(
-            binding.attachPanel.paddingLeft,
-            binding.attachPanel.paddingTop,
-            binding.attachPanel.paddingRight,
-            attachBaseBottom + if (binding.attachPanel.isVisible) navBottomInset else 0
-        )
+        val inputBottom = inputBaseBottom + if (panelVisible) 0 else navBottomInset
+        if (binding.inputBar.paddingBottom != inputBottom) {
+            binding.inputBar.setPadding(
+                binding.inputBar.paddingLeft,
+                binding.inputBar.paddingTop,
+                binding.inputBar.paddingRight,
+                inputBottom
+            )
+        }
+        val emojiBottom = emojiBaseBottom + if (binding.emojiPanel.isVisible) navBottomInset else 0
+        if (binding.emojiPanel.paddingBottom != emojiBottom) {
+            binding.emojiPanel.setPadding(
+                binding.emojiPanel.paddingLeft,
+                binding.emojiPanel.paddingTop,
+                binding.emojiPanel.paddingRight,
+                emojiBottom
+            )
+        }
+        val attachBottom = attachBaseBottom + if (binding.attachPanel.isVisible) navBottomInset else 0
+        if (binding.attachPanel.paddingBottom != attachBottom) {
+            binding.attachPanel.setPadding(
+                binding.attachPanel.paddingLeft,
+                binding.attachPanel.paddingTop,
+                binding.attachPanel.paddingRight,
+                attachBottom
+            )
+        }
     }
 
     private fun hideKeyboard() {
@@ -1701,12 +1753,34 @@ class ImChatActivity : AppCompatActivity() {
                 // 气泡最大宽度 = 屏幕 78%：窄屏上 280dp 固定值会顶到边
                 b.tvBubble.maxWidth = (ctx.resources.displayMetrics.widthPixels * 0.78f).toInt()
 
+                // 纯文字气泡识别并可点击网页链接；非链接/非文字气泡恢复普通可选复制状态
+                val hasLinks = if (message.kind == ImMessage.KIND_TEXT) {
+                    LinkifyCompat.addLinks(b.tvBubble, Linkify.WEB_URLS)
+                } else {
+                    false
+                }
+                b.tvBubble.linksClickable = hasLinks
+                b.tvBubble.highlightColor = Color.TRANSPARENT
+                if (!hasLinks && selectable &&
+                    b.tvBubble.movementMethod is android.text.method.LinkMovementMethod
+                ) {
+                    b.tvBubble.setTextIsSelectable(false)
+                    b.tvBubble.setTextIsSelectable(true)
+                }
+
                 val color = MaterialColors.getColor(
                     b.tvBubble,
                     if (message.mine) com.google.android.material.R.attr.colorOnPrimaryContainer
                     else com.google.android.material.R.attr.colorOnSurface
                 )
                 b.tvBubble.setTextColor(color)
+                b.tvBubble.setLinkTextColor(
+                    if (message.mine) color
+                    else MaterialColors.getColor(
+                        b.tvBubble,
+                        com.google.android.material.R.attr.colorPrimary
+                    )
+                )
                 b.tvBubble.setBackgroundResource(
                     if (message.mine) R.drawable.bg_im_bubble_mine
                     else R.drawable.bg_im_bubble_other

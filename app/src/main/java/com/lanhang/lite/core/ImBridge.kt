@@ -3,15 +3,11 @@ package com.lanhang.lite.core
 import android.content.Context
 
 /**
- * 私信入口的注入点（2026-10-31）。
+ * 私信入口的注入点（2026-10-31；2026-12-01 已合并为单版本，注入机制保留以保持模块边界）。
  *
- * 为什么要这一层：私信代码与融云 IMLib 全在 `src/im/` 源集里，只有 im flavor 会编译它。
- * `src/main` 里如果直接 `import com.lanhang.lite.im.ImConversationsActivity`，
- * lite 变体就会编译失败（那个类不存在），或者反过来把 SDK 拖进轻量版。
- *
- * 所以 main 只认这个空壳：lite 版没有实现 → [canOpen] 恒 false，所有入口都不显示；
- * im 版由 `com.lanhang.lite.im.ImInitializer`（ContentProvider，进程启动即执行，
- * 早于任何 Activity）调 [install] 注入。
+ * 业务层通过本对象调用私信能力，不直接耦合 `com.lanhang.lite.im` 内部实现。
+ * 进程启动时由 `com.lanhang.lite.im.ImInitializer`（ContentProvider，早于任何 Activity）
+ * 调 [install] 注入实现；未注入时 [canOpen] 为 false。
  *
  * 两个入口：
  * - [open]：私信会话列表（成员录首页那一行）；
@@ -25,19 +21,19 @@ object ImBridge {
     @Volatile
     private var chatLauncher: ((Context, String) -> Unit)? = null
 
-    /** 未读总数提供者（im 版注入；lite 版恒 0） */
+    /** 未读总数提供者（未注入时为 0） */
     @Volatile
     private var unreadProvider: (() -> Int)? = null
 
-    /** 进程启动后静默建连（im 版注入；lite 版为 null，什么都不做） */
+    /** 进程启动后静默建连 */
     @Volatile
     private var warmUpAction: ((Context) -> Unit)? = null
 
-    /** 退出登录时断开私信连接、停后台接收（im 版注入；lite 版为 null） */
+    /** 退出登录时断开私信连接、停后台接收 */
     @Volatile
     private var logoutAction: ((Context) -> Unit)? = null
 
-    /** 「后台接收消息」开关的读（im 版注入；lite 版为 null，设置页整行隐藏） */
+    /** 「后台接收消息」开关的读（未注入时为 null，设置页整行隐藏） */
     @Volatile
     private var keepAliveGetter: ((Context) -> Boolean)? = null
 

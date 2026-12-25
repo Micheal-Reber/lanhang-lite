@@ -122,7 +122,6 @@ dependencies {
     // 5.x/4.x 连上去直接 RC_CONN_TOKEN_INCORRECT；且 aar 里有两处必须自己 patch
     // （PendingIntent flags=0 崩 :ipc 进程、support-compat 与 androidx 撞类），
     // 详见 AGENTS.md §5「已批准例外」。
-    // 只有 im flavor 带它 —— lite 变体连编译都碰不到，这是轻量版体积的唯一保证。
     if (file("libs/im_lib-2.9.24-patched.aar").exists()) {
         implementation(files("libs/im_lib-2.9.24-patched.aar"))
     }

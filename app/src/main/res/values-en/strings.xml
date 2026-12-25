@@ -214,6 +214,12 @@
     <string name="im_err_not_connected">Not connected, the message was not sent</string>
     <string name="im_err_send_failed">Send failed (%1$s)</string>
     <string name="im_err_msg_too_large">Content exceeds the size limit (video thumbnail too large), try another video</string>
+    <string name="im_err_send_network">Network unavailable or disconnected</string>
+    <string name="im_err_send_timeout">Send timed out, please try again</string>
+    <string name="im_err_send_rate_limit">Sending too fast, please try again later</string>
+    <string name="im_err_send_blocked">Message rejected (you may be blocked)</string>
+    <string name="im_err_send_no_group_perm">Cannot send in this group (not a member or muted)</string>
+    <string name="im_err_send_no_permission">No permission to send this message</string>
     <string name="im_unknown_error">unknown error</string>
     <string name="im_push_image">[Photo]</string>
     <string name="im_push_video">[Video]</string>

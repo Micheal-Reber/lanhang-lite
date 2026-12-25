@@ -91,17 +91,30 @@ class MomentDetailActivity : AppCompatActivity() {
         binding.recycler.adapter = adapter
         // 双击回到顶部
         binding.recycler.attachDoubleTapToTop()
-        binding.swipe.setOnRefreshListener { load() }
+        binding.swipe.setOnRefreshListener { load(fromSwipe = true) }
 
         if (feedId.isBlank()) {
             binding.tvEmpty.isVisible = true
             return
         }
-        binding.progress.show()
         load()
     }
 
-    private fun load() {
+    private var loading = false
+
+    private fun load(fromSwipe: Boolean = false) {
+        if (loading) {
+            if (fromSwipe) binding.swipe.isRefreshing = false
+            return
+        }
+        loading = true
+        if (fromSwipe || adapter.itemCount > 0) {
+            binding.progress.hide()
+            binding.swipe.isRefreshing = true
+        } else {
+            binding.swipe.isRefreshing = false
+            binding.progress.show()
+        }
         lifecycleScope.launch {
             try {
                 val feed = withContext(Dispatchers.IO) {
@@ -126,6 +139,7 @@ class MomentDetailActivity : AppCompatActivity() {
                 Diagnostics.record(this@MomentDetailActivity, getString(R.string.moments_detail_title), e)
                 showMissing(getString(R.string.moments_network_error))
             } finally {
+                loading = false
                 binding.progress.hide()
                 binding.swipe.isRefreshing = false
             }

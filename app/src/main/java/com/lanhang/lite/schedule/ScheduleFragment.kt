@@ -136,7 +136,7 @@ class ScheduleFragment : Fragment() {
         tvWeekPill.setOnClickListener { showWeekPicker() }
         // 单按钮切换：点一下就换到另一个视图（图标与无障碍描述见 updateViewSwitch）
         btnViewSwitch.setOnClickListener { switchView(!showingGrid) }
-        swipeRefresh.setOnRefreshListener { refresh() }
+        swipeRefresh.setOnRefreshListener { refresh(fromSwipe = true) }
         // SwipeRefreshLayout 只有**直接子视图**这一份滚动状态可看，而这里的直接子视图是 FrameLayout，
         // `canScrollVertically(-1)` 永远 false —— 它会把「表格已经滚到中间还往下拖」也当成下拉刷新，
         // 白拉一下不滚动、只弹指示器。1.1.0 提供官方回调，明确告诉它当前这一页的滚动容器是否真的在顶部。
@@ -324,8 +324,9 @@ class ScheduleFragment : Fragment() {
         } else {
             // M3 CircularProgressIndicator 自带 fade+scale 的 show/hide 动画，
             // 直接改 visibility 会绕过它，首载变成硬闪
+            swipeRefresh.isRefreshing = false
             progress.show()
-            refresh()
+            refresh(fromSwipe = false)
         }
     }
 
@@ -386,7 +387,12 @@ class ScheduleFragment : Fragment() {
      * 手动下拉刷新：从教务系统重新拉取并覆盖本地缓存；刷新期间保持当前浏览周不变。
      * 刷新前正停在当周时，刷完跟着新的当周走（跨周后不能退回旧周）。
      */
-    private fun refresh() {
+    private fun refresh(fromSwipe: Boolean = false) {
+        if (fromSwipe) {
+            progress.hide()
+        } else {
+            swipeRefresh.isRefreshing = false
+        }
         viewLifecycleOwner.lifecycleScope.launch {
             try {
                 val browseWeek = currentWeek

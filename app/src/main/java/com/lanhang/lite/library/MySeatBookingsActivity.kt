@@ -91,9 +91,10 @@ class MySeatBookingsActivity : AppCompatActivity() {
 
         binding.recycler.layoutManager = LinearLayoutManager(this)
         binding.recycler.adapter = adapter
-        binding.swipe.setOnRefreshListener { load() }
+        binding.swipe.setOnRefreshListener { load(fromSwipe = true) }
 
-        beginLoading()
+        // 只在这里发起 load()，不再额外调用 beginLoading()：
+        // 否则 pendingOps 会多加一次（0→1→2，finally 只减到 1），居中转圈永远不会消失
         load()
     }
 
@@ -143,10 +144,23 @@ class MySeatBookingsActivity : AppCompatActivity() {
         }
     }
 
-    private fun load(showSpinner: Boolean = true, silent: Boolean = false) {
-        if (loading) return
+    private fun load(
+        showSpinner: Boolean = true,
+        silent: Boolean = false,
+        fromSwipe: Boolean = false,
+    ) {
+        if (loading) {
+            if (fromSwipe) binding.swipe.isRefreshing = false
+            return
+        }
         loading = true
-        if (showSpinner) beginLoading()
+        val useCenter = showSpinner && !fromSwipe && adapter.itemCount == 0
+        if (fromSwipe || (showSpinner && adapter.itemCount > 0)) {
+            binding.swipe.isRefreshing = true
+        } else if (useCenter) {
+            binding.swipe.isRefreshing = false
+            beginLoading()
+        }
         lifecycleScope.launch {
             try {
                 val list = withContext(Dispatchers.IO) {
@@ -172,7 +186,7 @@ class MySeatBookingsActivity : AppCompatActivity() {
                 }
             } finally {
                 loading = false
-                if (showSpinner) endLoading()
+                if (useCenter) endLoading()
                 binding.swipe.isRefreshing = false
             }
         }

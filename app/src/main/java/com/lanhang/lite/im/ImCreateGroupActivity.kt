@@ -48,8 +48,8 @@ import kotlinx.coroutines.withContext
  * 选 1 人不建群：官方 `CreateGroupActivity` 在「只选了一个人」时直接开单聊，
  * 这里照做（建一个两人群没有意义）。
  *
- * 与共享的 [com.lanhang.lite.directory.DirectoryActivity] 分开是刻意的：那页的文档写着
- * 「不含任何通信能力」，把建群塞进去会破坏那条边界。本页只在 im 变体里存在。
+ * 与 [com.lanhang.lite.directory.DirectoryActivity] 分开是刻意的：那页的文档写着
+ * 「不含任何通信能力」，把建群塞进去会破坏那条边界。
  */
 class ImCreateGroupActivity : AppCompatActivity() {
 

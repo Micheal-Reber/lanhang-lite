@@ -3,6 +3,7 @@ package com.lanhang.lite.directory
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.RecyclerView
 import com.lanhang.lite.databinding.ItemDirectoryDeptBinding
 import com.lanhang.lite.databinding.ItemDirectoryMemberBinding
@@ -11,8 +12,8 @@ import com.lanhang.lite.databinding.ItemDirectorySectionBinding
 /**
  * 成员录列表行。
  *
- * 四种行类型：小节标题/面包屑、部门、成员、加载更多。用 notifyDataSetChanged 而不是
- * DiffUtil（与 OaHallAdapter 同一理由：列表规模几十项，换列表只在加载/搜索/翻页时发生）。
+ * 四种行类型：小节标题/面包屑、部门、成员、加载更多。使用 DiffUtil 做增量刷新，
+ * 避免翻页/搜索时整表重绑导致头像闪烁。
  */
 sealed interface DirectoryRow {
     /** 小节标题（「下属部门」「成员」「成员」搜索分节）或下钻态的面包屑 */
@@ -48,9 +49,27 @@ class DirectoryAdapter(
     private val items = mutableListOf<DirectoryRow>()
 
     fun submit(rows: List<DirectoryRow>) {
+        val old = items.toList()
+        val diff = DiffUtil.calculateDiff(object : DiffUtil.Callback() {
+            override fun getOldListSize(): Int = old.size
+            override fun getNewListSize(): Int = rows.size
+            override fun areItemsTheSame(oldPos: Int, newPos: Int): Boolean {
+                val a = old[oldPos]
+                val b = rows[newPos]
+                return when {
+                    a is DirectoryRow.Dept && b is DirectoryRow.Dept -> a.id == b.id
+                    a is DirectoryRow.Member && b is DirectoryRow.Member -> a.id == b.id
+                    a is DirectoryRow.Section && b is DirectoryRow.Section -> a.text == b.text
+                    a === DirectoryRow.LoadingMore && b === DirectoryRow.LoadingMore -> true
+                    else -> false
+                }
+            }
+            override fun areContentsTheSame(oldPos: Int, newPos: Int): Boolean =
+                old[oldPos] == rows[newPos]
+        })
         items.clear()
         items.addAll(rows)
-        notifyDataSetChanged()
+        diff.dispatchUpdatesTo(this)
     }
 
     override fun getItemCount(): Int = items.size

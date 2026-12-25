@@ -21,7 +21,7 @@ import java.util.Locale
  * - Q（29）及以上：MediaStore + `RELATIVE_PATH`，**不需要任何权限**，写完直接进系统相册
  *   （`IS_PENDING` 先占位再落盘，避免扫描到半张图）
  * - Q 以下：交给调用方走 SAF（`CreateDocument`），用户自己选位置 —— 比为了 2% 的老设备
- *   申请一个已经被 Google 废弃的存储权限更划算，也不用在两个 flavor 之间处理清单合并冲突
+ *   申请一个已经被 Google 废弃的存储权限更划算
  *
  * 图片本身用 `ApiClient.http` 下载（工作圈图片在媒体服务器上，公网可读；带不带 Cookie 都不影响）。
  */

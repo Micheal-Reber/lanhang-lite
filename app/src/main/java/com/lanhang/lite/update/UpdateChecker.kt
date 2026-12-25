@@ -9,7 +9,7 @@ import com.lanhang.lite.R
  * 检查更新：拉 release → 比版本 → 挑**与本变体匹配**的安装包 → 记一条本地记录。
  *
  * 与 Hoshi 的 `UpdateCheckService.check` 对应关系：
- * - 它按 ABI 多包挑资产，我们按**包名**挑（两个 flavor 的 apk 在同一个 release 里）
+ * - 它按 ABI 多包挑资产，我们按**包名**挑匹配的 APK（现为单版本 `com.lanhang.lite.im`）
  * - 它支持「用户跳过某版本」（`Skipped` + `ignoreSkipped`），我们照做
  * - 它把结果写进 DataStore，我们写 SharedPreferences（[UpdateStore]）
  */

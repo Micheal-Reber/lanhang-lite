@@ -213,6 +213,12 @@
     <string name="im_err_not_connected">私信未连接，消息没有发出去</string>
     <string name="im_err_send_failed">发送失败（%1$s）</string>
     <string name="im_err_msg_too_large">内容超过大小限制（视频封面过大），换一个视频再发</string>
+    <string name="im_err_send_network">网络不可用或连接已断开</string>
+    <string name="im_err_send_timeout">发送超时，请重试</string>
+    <string name="im_err_send_rate_limit">发送过于频繁，请稍后再试</string>
+    <string name="im_err_send_blocked">消息被拒收（可能已被对方拉黑）</string>
+    <string name="im_err_send_no_group_perm">无法在此群聊发送（不在群内或已被禁言）</string>
+    <string name="im_err_send_no_permission">当前无权限发送消息</string>
     <string name="im_unknown_error">未知错误</string>
     <string name="im_push_image">[图片]</string>
     <string name="im_push_video">[视频]</string>

@@ -1,12 +1,12 @@
 package com.lanhang.lite.moments
 
-import android.annotation.SuppressLint
 import android.content.Context
 import android.text.format.DateUtils
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.RecyclerView
 import com.lanhang.lite.R
 import com.lanhang.lite.ui.AvatarView
@@ -45,13 +45,26 @@ class MomentMessageAdapter(
     private val onUser: (String) -> Unit
 ) : RecyclerView.Adapter<MomentMessageAdapter.VH>() {
 
-    private val items = mutableListOf<MomentMessageItem>()
+    private data class Snapshot(val id: String, val excerpt: String, val unread: Boolean)
 
-    @SuppressLint("NotifyDataSetChanged")
+    private val items = mutableListOf<MomentMessageItem>()
+    private var snapshots = emptyList<Snapshot>()
+
     fun submit(list: List<MomentMessageItem>) {
+        val old = snapshots
+        val next = list.map { Snapshot(it.messageId, it.excerpt, it.unread) }
+        val diff = DiffUtil.calculateDiff(object : DiffUtil.Callback() {
+            override fun getOldListSize(): Int = old.size
+            override fun getNewListSize(): Int = next.size
+            override fun areItemsTheSame(oldPos: Int, newPos: Int): Boolean =
+                old[oldPos].id.isNotEmpty() && old[oldPos].id == next[newPos].id
+            override fun areContentsTheSame(oldPos: Int, newPos: Int): Boolean =
+                old[oldPos] == next[newPos]
+        })
         items.clear()
         items.addAll(list)
-        notifyDataSetChanged()
+        snapshots = next
+        diff.dispatchUpdatesTo(this)
     }
 
     fun indexOf(messageId: String): Int = items.indexOfFirst { it.messageId == messageId }
@@ -83,7 +96,7 @@ class MomentMessageAdapter(
             val name = user?.name?.takeIf { it.isNotBlank() }
             val label = name ?: ctx.getString(R.string.moments_anonymous)
             tvName.text = label
-            // 头像取不到就留空（与工作圈列表同口径，不放占位圆）
+            // 无地址或加载失败时显示中性人形占位（AvatarView 内部处理）
             ivAvatar.bind(label, user?.bestPortrait, user?.altPortrait)
             tvAction.text = ctx.getString(
                 if (item.message.isComment) R.string.moments_messages_action_comment

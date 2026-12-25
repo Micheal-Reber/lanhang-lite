@@ -15,18 +15,18 @@ import com.lanhang.lite.schedule.AppContext
 import com.lanhang.lite.settings.Diagnostics
 
 /**
- * 圆形头像：**只显示照片，取不到就什么都不显示**（不放占位圆，也不画姓名首字）。
+ * 圆形头像：优先显示本人照片；**无地址或加载失败时显示主题色中性人形剪影占位**，
+ * 避免空白头像让人分不清「未加载」与「对方隐藏/未设置头像」。
  *
- * 2026-10-26 用户明确要求：头像必须是本人照片，实在取不到就留空，
- * 不要用「姓名首字母彩色圆」代替（上一版因此被指「怎么头像都变成个人名称首字母了」）；
- * 也不要退回灰色/白色占位圆——深色主题里就是一排白球。
+ * 注意：仍然**不用**「姓名首字母彩色圆」或刺眼的白/灰实心圆，占位底色与图标着色
+ * 全部走 M3 语义色，深色主题自动适配。
  *
  * 用法：
  * ```
  * binding.ivAvatar.bind(name = staff?.name, url = staff?.bestPortrait, altUrl = staff?.altPortrait)
  * ```
  * 地址一律取 `StaffBrief.bestPortrait`（大图优先、缩略图兜底），不要自己拼 `portrait_url`；
- * 主地址失败才试备用尺寸，两个都失败就留空。
+ * 主地址失败才试备用尺寸，两个都失败就退回中性人形占位。
  */
 class AvatarView @JvmOverloads constructor(
     context: Context,
@@ -38,7 +38,6 @@ class AvatarView @JvmOverloads constructor(
      * 照片位**必须常驻 VISIBLE**：`GONE` 的子 View 不参与 measure/layout，宽高是 0，
      * coil 的 ViewSizeResolver 会一直等尺寸 → 请求挂着，既不成功也不报错，
      * 头像就永远是空白（2026-10-26 实测：diagnostics.log 一条失败都没有但全都不显示）。
-     * 没有图时它没有背景也没有 drawable，画出来就是空的，正好符合"取不到就不显示"。
      */
     private val photo = ImageView(context).apply {
         scaleType = ImageView.ScaleType.CENTER_CROP
@@ -50,9 +49,9 @@ class AvatarView @JvmOverloads constructor(
     /**
      * 进行中的加载请求。
      *
-     * 切到「群图标占位」时必须 `dispose()`：coil 在成功回调里**自己**会把 drawable 贴上，
+     * 切到图标占位时必须 `dispose()`：coil 在成功回调里**自己**会把 drawable 贴上，
      * 不看我们的 generation —— 不取消的话，上一张（或上一次加载的）图会在几百毫秒后
-     * 盖住刚画好的图标，表现为「群图标闪一下就没了」。
+     * 盖住刚画好的图标，表现为「占位图标闪一下就没了」。
      */
     private var request: Disposable? = null
 
@@ -68,28 +67,33 @@ class AvatarView @JvmOverloads constructor(
     fun bind(name: String?, url: String?, altUrl: String? = null) {
         val token = ++generation
         request?.dispose()
-        // 先清空：换人或换地址时不能留着上一张图（也把群图标那套背景/着色清掉）
+        // 先清空：换人或换地址时不能留着上一张图（也把占位图标那套背景/着色清掉）
         photo.setImageDrawable(null)
         resetPhotoStyle()
         val primary = url?.takeIf { it.isNotBlank() }
         val alt = altUrl?.takeIf { it.isNotBlank() && it != primary }
         if (primary == null) {
             if (alt != null) {
-                loadPhoto(alt, null, token)
+                loadPhoto(alt, null, token) {
+                    recordProblem("无头像地址 name=${name.orEmpty()}", null)
+                    showPersonPlaceholder(token)
+                }
             } else {
                 recordProblem("无头像地址 name=${name.orEmpty()}", null)
+                showPersonPlaceholder(token)
             }
             return
         }
-        loadPhoto(primary, alt, token)
+        loadPhoto(primary, alt, token) {
+            showPersonPlaceholder(token)
+        }
     }
 
     /**
      * 群头像：有 `portrait_url` 就显示照片；**没有地址或加载失败时画群图标**。
      *
-     * 为什么群可以放占位而人不可以：人像的「彩色姓名首字圆」会被误认成真头像
-     * （2026-10-26 用户明确否掉）。群本来就没有脸，双人剪影能立刻把「群聊」和「单聊」
-     * 区分开；而且我们这边的群名常是「240853H」这种编号，取首字显示出来只是一串数字。
+     * 为什么群和单人分两套图标：双人剪影能立刻把「群聊」和「单聊」区分开；
+     * 而且我们这边的群名常是「240853H」这种编号，取首字显示出来只是一串数字。
      *
      * 学校的群大多没设 `portrait_url`（官方客户端是用成员头像拼合图，见反编译
      * `GroupTask.GROUP_PORTRAIT_COMPOSITE_MAX_NUMBER = 9`），所以这条路是常态而不是兜底。
@@ -100,33 +104,56 @@ class AvatarView @JvmOverloads constructor(
         photo.setImageDrawable(null)
         val primary = url?.takeIf { it.isNotBlank() }
         if (primary == null) {
-            showGroupPlaceholder()
+            showGroupPlaceholder(token)
             return
         }
         resetPhotoStyle()
-        loadPhoto(primary, altUrl, token) { showGroupPlaceholder() }
+        loadPhoto(primary, altUrl, token) { showGroupPlaceholder(token) }
+    }
+
+    /** 个人默认占位：低对比中性圆形底 + 居中人形剪影（深色模式自动反色） */
+    private fun showPersonPlaceholder(token: Int) {
+        showIconPlaceholder(
+            token = token,
+            iconRes = R.drawable.ic_person,
+            bgAttr = com.google.android.material.R.attr.colorSurfaceContainerHighest,
+            fgAttr = com.google.android.material.R.attr.colorOnSurfaceVariant,
+        )
     }
 
     /** 群图标占位：圆形浅色底 + 居中双人剪影（颜色全部走主题，深色模式自动反色） */
-    private fun showGroupPlaceholder() {
-        photo.scaleType = ImageView.ScaleType.CENTER_INSIDE
-        photo.imageTintList = ColorStateList.valueOf(
-            MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnSecondaryContainer)
+    private fun showGroupPlaceholder(token: Int) {
+        showIconPlaceholder(
+            token = token,
+            iconRes = R.drawable.ic_group,
+            bgAttr = com.google.android.material.R.attr.colorSecondaryContainer,
+            fgAttr = com.google.android.material.R.attr.colorOnSecondaryContainer,
         )
+    }
+
+    private fun showIconPlaceholder(token: Int, iconRes: Int, bgAttr: Int, fgAttr: Int) {
+        if (token != generation) return
+        photo.scaleType = ImageView.ScaleType.CENTER_INSIDE
+        photo.imageTintList = ColorStateList.valueOf(MaterialColors.getColor(this, fgAttr))
         photo.background = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
-            setColor(
-                MaterialColors.getColor(this@AvatarView, com.google.android.material.R.attr.colorSecondaryContainer)
-            )
+            setColor(MaterialColors.getColor(this@AvatarView, bgAttr))
         }
-        photo.setImageResource(R.drawable.ic_group)
+        photo.setImageResource(iconRes)
         // 图标四周留白 = 边长的 26%（在圆形底里视觉刚好，太大像缩略图、太小顶边）
-        post {
-            val side = minOf(photo.width, photo.height)
-            if (side > 0) {
-                val pad = (side * 0.26f).toInt()
-                photo.setPadding(pad, pad, pad, pad)
+        val applyPad = {
+            if (token == generation) {
+                val side = minOf(photo.width, photo.height)
+                if (side > 0) {
+                    val pad = (side * 0.26f).toInt()
+                    photo.setPadding(pad, pad, pad, pad)
+                }
             }
+        }
+        if (photo.width > 0 && photo.height > 0) {
+            applyPad()
+        } else {
+            post { applyPad() }
         }
     }
 
@@ -147,13 +174,12 @@ class AvatarView @JvmOverloads constructor(
                 onError = { _, result ->
                     if (token != generation) return@listener
                     photo.setImageDrawable(null)
-                    // 主地址挂了就试备用尺寸；都挂了就留空
+                    // 主地址挂了就试备用尺寸；都挂了就记录并落回默认占位
                     if (alt != null) {
                         loadPhoto(alt, null, token, onExhausted)
-                    } else if (onExhausted != null) {
-                        onExhausted()
                     } else {
                         recordProblem(url, result.throwable)
+                        onExhausted?.invoke()
                     }
                 },
             )

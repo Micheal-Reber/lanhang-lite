@@ -219,7 +219,7 @@ class MomentAdapter(
             tvSub.text = sub
             tvSub.visibility = if (sub.isEmpty()) View.GONE else View.VISIBLE
 
-            // 取不到照片就留空，不退成姓名首字、也不放占位圆（2026-10-26 用户明确要求）。
+            // 无地址或加载失败时显示中性人形占位（AvatarView 内部处理）。
             // 地址走 bestPortrait（大图优先），主地址失败时 AvatarView 会自动试 altPortrait
             ivAvatar.bind(label, user?.bestPortrait, user?.altPortrait)
 
