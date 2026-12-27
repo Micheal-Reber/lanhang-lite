@@ -23,8 +23,8 @@ android {
         applicationId = "com.lanhang.lite.im"
         minSdk = 26
         targetSdk = 35
-        versionCode = 25
-        versionName = "2.0.0"
+        versionCode = 26
+        versionName = "2.1.0"
 
         // IMLib 的 so 在 v7a 上还要多 0.8 MB，而这个学校场景基本见不到 32 位设备；
         // 只留 arm64 的代价是 32 位机装不上（会解析失败），换来包体小一档
