@@ -722,37 +722,49 @@ class ImChatActivity : AppCompatActivity() {
     }
 
     /**
-     * 兼容非纯文本剪贴板（如浏览器/其他 App 写入的 URI-only `ClipData` 或 `text/uri-list`）。
-     * 普通纯文本直接走 `remaining` 交给系统 EditText 处理，避免干扰撤销栈与光标体验。
+     * 统一接管文本类粘贴（网页 HTML、Anki 富文本卡片、浏览器复制链接的 URI-only 剪贴板）。
+     *
+     * 为什么不再交回系统默认粘贴：
+     * 1. 系统默认会把带颜色/字号/背景色 span 的 `Spanned` 塞进输入框，深色系下可能「黑字贴黑底」看不清；
+     * 2. 对 URI-only 项调 `item.coerceToText()` 会去开 `content://` 输入流，把图片/文件二进制读成乱码文本；
+     * 3. 拆分处理后把 `remaining` 再交回系统，顺序和重复插入容易乱。
+     * 这里全部转成干净的纯文本插入一次，并返回 null 让系统不再二次插入。
      */
     private fun setupLinkPasteFallback() {
         val mimeTypes = arrayOf("text/uri-list", "text/html", "text/*")
         ViewCompat.setOnReceiveContentListener(binding.editText, mimeTypes) { _, payload ->
-            val split = payload.partition { item -> item.uri != null || item.text == null }
-            val handled = split.first
-            val remaining = split.second
-            if (handled != null) {
-                val clip = handled.clip
-                val inserted = buildString {
-                    for (i in 0 until clip.itemCount) {
-                        val item = clip.getItemAt(i)
-                        val piece = item.text?.takeIf { it.isNotBlank() }
-                            ?: item.uri?.toString()
-                            ?: item.coerceToText(this@ImChatActivity)
-                        if (piece.isNotEmpty()) {
-                            if (isNotEmpty()) append('\n')
-                            append(piece)
+            val clip = payload.clip
+            val pieces = ArrayList<String>(clip.itemCount)
+            for (i in 0 until clip.itemCount) {
+                val item = clip.getItemAt(i)
+                val piece = item.text?.toString()?.takeIf { it.isNotBlank() }
+                    ?: item.htmlText?.takeIf { it.isNotBlank() }?.let {
+                        androidx.core.text.HtmlCompat.fromHtml(
+                            it,
+                            androidx.core.text.HtmlCompat.FROM_HTML_MODE_LEGACY,
+                        ).toString()
+                    }
+                    ?: item.uri?.let { uri ->
+                        val scheme = uri.scheme.orEmpty()
+                        if (scheme.equals("http", ignoreCase = true) || scheme.equals("https", ignoreCase = true)) {
+                            uri.toString()
+                        } else {
+                            uri.toString().takeIf { s -> !scheme.equals("file", true) && !scheme.equals("content", true) }
                         }
                     }
-                }
-                if (inserted.isNotEmpty()) {
-                    val edit = binding.editText
-                    val start = edit.selectionStart.coerceAtLeast(0)
-                    val end = edit.selectionEnd.coerceAtLeast(0)
-                    edit.text.replace(minOf(start, end), maxOf(start, end), inserted)
-                }
+                    ?: item.intent?.dataString?.takeIf {
+                        it.startsWith("http://", ignoreCase = true) || it.startsWith("https://", ignoreCase = true)
+                    }
+                if (!piece.isNullOrBlank()) pieces += piece
             }
-            remaining
+            val clean = ImClient.sanitizeText(pieces.joinToString("\n")).trim()
+            if (clean.isNotEmpty()) {
+                val edit = binding.editText
+                val start = edit.selectionStart.coerceAtLeast(0)
+                val end = edit.selectionEnd.coerceAtLeast(0)
+                edit.text.replace(minOf(start, end), maxOf(start, end), clean)
+            }
+            null
         }
     }
 
@@ -1403,11 +1415,13 @@ class ImChatActivity : AppCompatActivity() {
     private fun send() {
         val text = binding.editText.text?.toString().orEmpty()
         if (text.isBlank()) return
-        // 引用只在这次发送里有效：发完就清掉，否则下一条会莫名其妙还带着引用
+        // 引用只在这次发送里有效：发完就清掉，否则下一条会莫名其妙还带着引用。
+        // 未连接未受理时不清空输入框，保留用户刚粘贴的内容。
         val quote = quoted?.let { quoteOf(it) }
-        ImClient.sendText(peerId, isGroup, text, quote)
-        clearQuote()
-        binding.editText.setText("")
+        if (ImClient.sendText(peerId, isGroup, text, quote)) {
+            clearQuote()
+            binding.editText.setText("")
+        }
     }
 
     // ---------------------------------------------------------------- 长按菜单用的动作
@@ -1695,8 +1709,16 @@ class ImChatActivity : AppCompatActivity() {
                         }
                     }
                 }
-                b.tvState.isVisible = stateText.isNotEmpty()
-                b.tvState.text = stateText
+                // 文字消息发失败：红字下方可直接点击重发，无需重新复制粘贴
+                val canResend = message.mine && message.state == ImMessage.STATE_FAILED &&
+                    message.kind == ImMessage.KIND_TEXT
+                b.tvState.isVisible = stateText.isNotEmpty() || canResend
+                b.tvState.text = when {
+                    !canResend -> stateText
+                    !message.errorText.isNullOrBlank() ->
+                        ctx.getString(R.string.im_err_send_failed_tap_resend, message.errorText)
+                    else -> ctx.getString(R.string.im_send_failed_tap_resend)
+                }
                 b.tvState.setTextColor(
                     if (message.state == ImMessage.STATE_FAILED) {
                         MaterialColors.getColor(b.tvState, com.google.android.material.R.attr.colorError)
@@ -1705,6 +1727,13 @@ class ImChatActivity : AppCompatActivity() {
                             b.tvState,
                             com.google.android.material.R.attr.colorOnSurfaceVariant
                         )
+                    }
+                )
+                b.tvState.setOnClickListener(
+                    if (canResend) {
+                        View.OnClickListener { ImClient.resendMessage(peerId, isGroup, message) }
+                    } else {
+                        null
                     }
                 )
             }

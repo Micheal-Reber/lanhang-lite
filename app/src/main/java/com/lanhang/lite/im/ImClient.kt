@@ -6,6 +6,7 @@ import android.os.Looper
 import android.util.Log
 import com.lanhang.lite.R
 import com.lanhang.lite.core.isCancellation
+import com.lanhang.lite.core.toast
 import com.lanhang.lite.moments.UserInfoCache
 import com.lanhang.lite.net.ApiClient
 import com.lanhang.lite.net.RceApi
@@ -28,6 +29,8 @@ import io.rong.message.VoiceMessage
 import okhttp3.Request
 import org.json.JSONObject
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -112,6 +115,8 @@ data class ImMessage(
      * 视频发不出去时尤其需要一句人话（见 `ImClient.describeSendError`）。
      */
     val errorText: String? = null,
+    /** 融云本地库自增 messageId（未入库/纯内存乐观条目为 0），重发失败消息时按它精确清理旧记录 */
+    val sdkMessageId: Int = 0,
     /**
      * 这条已经被撤回（自己撤的，或对方撤的）。
      *
@@ -193,6 +198,22 @@ object ImClient {
      * 连接、走 [fail] 的常规退避重试，别干等一个不会来的回调。
      */
     private const val CONNECT_TIMEOUT_MS = 45_000L
+
+    /** 融云回调（成功/失败）超时兜底：SDK 内部吞异常时把乐观消息从「发送中」捞出来 */
+    private const val SEND_CALLBACK_TIMEOUT_MS = 20_000L
+
+    /** 单条文本最大 UTF-8 字节数（远低于 SDK 40KB 解码阈值与官方 25000 GB18030 输入上限） */
+    private const val MAX_TEXT_CHUNK_BYTES = 12_000
+
+    private const val CHUNK_SEND_INTERVAL_MS = 120L
+
+    /** 本地库里超过 60 秒还处于 SENDING 的文本一律视为发送失败，允许重发而不是永远转圈 */
+    private const val STALE_SENDING_MS = 60_000L
+
+    private val EMOTION_PATTERN = Regex("""\[\/u([0-9A-Fa-f]+)\]""")
+
+    private val textSendSeq = AtomicLong(0)
+    private val pendingSendTimeouts = ConcurrentHashMap<String, Runnable>()
 
     private val main = Handler(Looper.getMainLooper())
 
@@ -1437,12 +1458,30 @@ object ImClient {
      */
     private fun toImMessage(message: Message): ImMessage? {
         val content = message.content
+        val mine = message.senderUserId == Session.userId
+        // 不能一律标 STATE_SENT：发失败/卡在 SENDING 的本地库记录若不如实映射，
+        // 重新进会话时就会显示成「已发出」，造成「我以为发出去了、对方根本没收到」
+        val mappedState = if (!mine) {
+            ImMessage.STATE_SENT
+        } else {
+            when (message.sentStatus) {
+                Message.SentStatus.FAILED -> ImMessage.STATE_FAILED
+                Message.SentStatus.SENDING ->
+                    if (System.currentTimeMillis() - message.sentTime > STALE_SENDING_MS) {
+                        ImMessage.STATE_FAILED
+                    } else {
+                        ImMessage.STATE_SENDING
+                    }
+                else -> ImMessage.STATE_SENT
+            }
+        }
         val base = ImMessage(
             key = message.uId ?: "${message.sentTime}",
             text = "",
-            mine = message.senderUserId == Session.userId,
+            mine = mine,
             time = message.sentTime,
-            state = ImMessage.STATE_SENT,
+            state = mappedState,
+            sdkMessageId = message.messageId,
             senderId = message.senderUserId.orEmpty(),
             // 对方读过（SDK 已把本地库改成 READ）→ 气泡下面那行显示「已读」
             read = message.sentStatus == Message.SentStatus.READ,
@@ -1964,24 +2003,88 @@ object ImClient {
         isGroup: Boolean,
         body: String,
         quote: ImMessage.Quote? = null,
-    ) {
-        val text = body.trim()
-        if (text.isEmpty() || peerId.isBlank()) return
+    ): Boolean {
+        val clean = sanitizeText(body).trim()
+        if (clean.isEmpty() || peerId.isBlank()) return false
         if (status != Status.CONNECTED) {
-            error = text(R.string.im_err_not_connected)
+            val reason = text(R.string.im_err_not_connected)
+            error = reason
             notifyChanged()
+            main.post { app?.toast(reason, long = true) }
+            return false
+        }
+        val chunks = splitUtf8Chunks(clean, MAX_TEXT_CHUNK_BYTES)
+        chunks.forEachIndexed { index, chunk ->
+            if (index == 0) {
+                sendSingleTextChunk(peerId, isGroup, chunk, quote)
+            } else {
+                // 分片顺序投递：间隔 120ms 防服务端频控，且后续分片不再重复带引用块
+                main.postDelayed({
+                    if (status != Status.CONNECTED) {
+                        app?.toast(text(R.string.im_err_not_connected), long = true)
+                        return@postDelayed
+                    }
+                    sendSingleTextChunk(peerId, isGroup, chunk, null)
+                }, index * CHUNK_SEND_INTERVAL_MS)
+            }
+        }
+        return true
+    }
+
+    /** 点失败提示后重发：清掉本地旧失败记录（含 SDK 库里那条占位行），按原文重发 */
+    fun resendMessage(peerId: String, isGroup: Boolean, target: ImMessage) {
+        if (target.kind != ImMessage.KIND_TEXT || target.text.isBlank()) return
+        pendingSendTimeouts.remove(target.key)?.let { main.removeCallbacks(it) }
+        main.post {
+            val thread = threads[threadKey(peerId, isGroup)]
+            thread?.removeAll { it.key == target.key }
+            notifyChanged()
+        }
+        if (target.sdkMessageId > 0) {
+            runCatching {
+                RongIMClient.getInstance().deleteMessages(
+                    intArrayOf(target.sdkMessageId),
+                    object : RongIMClient.ResultCallback<Boolean>() {
+                        override fun onSuccess(t: Boolean?) = Unit
+                        override fun onError(e: RongIMClient.ErrorCode?) = Unit
+                    },
+                )
+            }
+        }
+        sendText(peerId, isGroup, target.text, target.quote)
+    }
+
+    private fun sendSingleTextChunk(
+        peerId: String,
+        isGroup: Boolean,
+        chunkBody: String,
+        quote: ImMessage.Quote?,
+    ) {
+        val localKey = "send_${System.currentTimeMillis()}_${textSendSeq.incrementAndGet()}"
+        val content = try {
+            TextMessage.obtain(chunkBody).apply { quote?.let { extra = encodeQuote(it) } }
+        } catch (t: Throwable) {
+            Log.w(TAG, "build TextMessage failed", t)
+            main.post { app?.toast(text(R.string.im_err_send_failed, t.javaClass.simpleName), long = true) }
             return
         }
+        // 预编码兜底：融云 TextMessage.getEmotion 遇到 [/uXX] 特殊片段会抛未捕获异常，
+        // 若不拦住，SDK 入库后既不回调成功也不回调失败，消息会永远卡在发送中
+        try {
+            content.encode()
+        } catch (t: Throwable) {
+            Log.w(TAG, "TextMessage pre-encode failed", t)
+            main.post { app?.toast(text(R.string.im_err_send_failed, t.javaClass.simpleName), long = true) }
+            return
+        }
+
         val type = if (isGroup) Conversation.ConversationType.GROUP
         else Conversation.ConversationType.PRIVATE
-        val content = TextMessage.obtain(text)
-        quote?.let { content.extra = encodeQuote(it) }
         val message = Message.obtain(peerId, type, content)
-        val key = message.uId ?: System.currentTimeMillis().toString()
         val list = threads.getOrPut(threadKey(peerId, isGroup)) { mutableListOf() }
         list += ImMessage(
-            key = key,
-            text = text,
+            key = localKey,
+            text = chunkBody,
             mine = true,
             time = System.currentTimeMillis(),
             state = ImMessage.STATE_SENDING,
@@ -1989,26 +2092,158 @@ object ImClient {
             quote = quote,
         )
         notifyChanged()
-        RongIMClient.getInstance().sendMessage(
-            message, text, text,
-            object : io.rong.imlib.IRongCallback.ISendMessageCallback {
-                override fun onAttached(message: Message?) = Unit
 
-                override fun onSuccess(message: Message?) {
-                    markState(peerId, isGroup, key, ImMessage.STATE_SENT)
-                }
-
-                override fun onError(message: Message?, e: RongIMClient.ErrorCode?) {
-                    Log.w(TAG, "send error=$e")
-                    val reason = describeSendError(e)
-                    markState(peerId, isGroup, key, ImMessage.STATE_FAILED, reason)
-                    error = text(
-                        R.string.im_err_send_failed,
-                        reason ?: e?.name ?: text(R.string.im_unknown_error),
-                    )
-                }
+        val timeoutTask = Runnable {
+            pendingSendTimeouts.remove(localKey)
+            val thread = threads[threadKey(peerId, isGroup)] ?: return@Runnable
+            val idx = thread.indexOfFirst { it.key == localKey }
+            if (idx >= 0 && thread[idx].state == ImMessage.STATE_SENDING) {
+                thread[idx] = thread[idx].copy(
+                    state = ImMessage.STATE_FAILED,
+                    errorText = text(R.string.im_err_send_timeout),
+                )
+                notifyChanged()
+                app?.toast(R.string.im_err_send_timeout)
             }
-        )
+        }
+        pendingSendTimeouts[localKey] = timeoutTask
+        main.postDelayed(timeoutTask, SEND_CALLBACK_TIMEOUT_MS)
+
+        // 与官方一致：pushData 传 null；pushContent 只放前 40 字摘要，不能把整段正文塞推送载荷
+        val pushSummary = chunkBody.take(40)
+        try {
+            RongIMClient.getInstance().sendMessage(
+                message, pushSummary, null,
+                object : io.rong.imlib.IRongCallback.ISendMessageCallback {
+                    override fun onAttached(message: Message?) {
+                        val sdkId = message?.messageId ?: 0
+                        if (sdkId <= 0) return
+                        main.post {
+                            val thread = threads[threadKey(peerId, isGroup)] ?: return@post
+                            val idx = thread.indexOfFirst { it.key == localKey }
+                            if (idx >= 0) thread[idx] = thread[idx].copy(sdkMessageId = sdkId)
+                        }
+                    }
+
+                    override fun onSuccess(message: Message?) {
+                        cancelSendTimeout(localKey)
+                        markState(peerId, isGroup, localKey, ImMessage.STATE_SENT)
+                    }
+
+                    override fun onError(message: Message?, e: RongIMClient.ErrorCode?) {
+                        Log.w(TAG, "send error=$e")
+                        cancelSendTimeout(localKey)
+                        val reason = describeSendError(e)
+                        markState(peerId, isGroup, localKey, ImMessage.STATE_FAILED, reason)
+                        val displayReason = reason ?: e?.name ?: text(R.string.im_unknown_error)
+                        error = text(R.string.im_err_send_failed, displayReason)
+                        main.post { app?.toast(text(R.string.im_err_send_failed, displayReason), long = true) }
+                    }
+                }
+            )
+        } catch (t: Throwable) {
+            Log.w(TAG, "sendMessage threw synchronously", t)
+            cancelSendTimeout(localKey)
+            markState(peerId, isGroup, localKey, ImMessage.STATE_FAILED, t.javaClass.simpleName)
+            main.post {
+                app?.toast(
+                    text(R.string.im_err_send_failed, t.javaClass.simpleName),
+                    long = true,
+                )
+            }
+        }
+    }
+
+    private fun cancelSendTimeout(localKey: String) {
+        val task = pendingSendTimeouts.remove(localKey) ?: return
+        main.removeCallbacks(task)
+    }
+
+    /**
+     * 清洗外部复制/输入文本，去掉会破坏编码、链接识别和气泡渲染的不可见字符：
+     * - `\r\n`/`\r` 统一成 `\n`，不换行空格转普通空格
+     * - 零宽空格、BOM、双向控制符、`<img>` 转出的对象替换符 `\uFFFC`、孤立 UTF-16 代理项全部剔除
+     * - 保留 emoji 需要的 ZWJ（`\u200D`）与普通换行/制表符
+     */
+    fun sanitizeText(raw: String): String {
+        if (raw.isEmpty()) return ""
+        val sb = StringBuilder(raw.length)
+        var i = 0
+        while (i < raw.length) {
+            val ch = raw[i]
+            when {
+                ch == '\r' -> {
+                    if (i + 1 < raw.length && raw[i + 1] == '\n') i++
+                    sb.append('\n')
+                }
+                ch == '\u00A0' || ch == '\u202F' || ch == '\u2007' -> sb.append(' ')
+                ch == '\n' || ch == '\t' -> sb.append(ch)
+                ch.code < 0x20 || ch.code in 0x7F..0x9F -> Unit
+                ch == '\u200B' || ch == '\u200E' || ch == '\u200F' ||
+                    ch == '\u202A' || ch == '\u202B' || ch == '\u202C' || ch == '\u202D' || ch == '\u202E' ||
+                    ch == '\u2060' || ch == '\uFEFF' || ch == '\uFFFC' -> Unit
+                Character.isHighSurrogate(ch) -> {
+                    if (i + 1 < raw.length && Character.isLowSurrogate(raw[i + 1])) {
+                        sb.append(ch).append(raw[i + 1])
+                        i++
+                    }
+                }
+                Character.isLowSurrogate(ch) -> Unit
+                else -> sb.append(ch)
+            }
+            i++
+        }
+        return protectEmotionPattern(sb.toString())
+    }
+
+    /**
+     * 融云 `TextMessage.getEmotion` 会把 `[/u<hex>]` 当表情解析并用 `appendReplacement` 回填：
+     * - hex 超出 Int 或码点超过 0x10FFFF → `NumberFormatException` / `IllegalArgumentException`
+     * - 解析出 `$`（0x24）或 `\`（0x5C）→ 组引用异常或字符串损坏
+     * 对这几类危险匹配在 `[` 后插一个零宽空格（视觉完全不变），让 SDK 正则不匹配。
+     */
+    private fun protectEmotionPattern(text: String): String {
+        if (!text.contains("[/u")) return text
+        return EMOTION_PATTERN.replace(text) { m ->
+            val hex = m.groupValues[1]
+            val value = hex.toLongOrNull(16)
+            val unsafe = value == null || value > 0x10FFFFL || value in 0xD800L..0xDFFF ||
+                value == 0x24L || value == 0x5CL
+            if (unsafe) "[\u200B/u$hex]" else m.value
+        }
+    }
+
+    /** 按 UTF-8 字节预算切分长文本：优先在换行处断开，绝不切坏 emoji 代理对 */
+    private fun splitUtf8Chunks(text: String, maxBytes: Int): List<String> {
+        val out = ArrayList<String>()
+        var start = 0
+        var i = 0
+        var bytes = 0
+        var lastNewlineEnd = -1
+        while (i < text.length) {
+            val cp = text.codePointAt(i)
+            val cpLen = Character.charCount(cp)
+            val b = when {
+                cp < 0x80 -> 1
+                cp < 0x800 -> 2
+                cp < 0x10000 -> 3
+                else -> 4
+            }
+            if (bytes + b > maxBytes && i > start) {
+                val cut = if (lastNewlineEnd > start) lastNewlineEnd else i
+                out.add(text.substring(start, cut))
+                start = cut
+                i = start
+                bytes = 0
+                lastNewlineEnd = -1
+                continue
+            }
+            bytes += b
+            i += cpLen
+            if (cp == '\n'.code) lastNewlineEnd = i
+        }
+        if (start < text.length) out.add(text.substring(start))
+        return out.ifEmpty { listOf(text) }
     }
 
 
@@ -2827,6 +3062,8 @@ object ImClient {
     private fun describeSendError(e: RongIMClient.ErrorCode?): String? = when (e?.name) {
         "RC_MSG_SIZE_OUT_OF_LIMIT", "MSG_SIZE_OUT_OF_LIMIT" ->
             text(R.string.im_err_msg_too_large)
+        "RC_MSG_BLOCKED_SENSITIVE_WORD", "RC_SENSITIVE_WORD" ->
+            text(R.string.im_err_send_sensitive)
         "RC_NET_UNAVAILABLE", "RC_NET_CHANNEL_INVALID", "RC_CLIENT_NOT_INIT" ->
             text(R.string.im_err_send_network)
         "MSG_SEND_OVER_TIME", "RC_MSG_SEND_OVER_TIME" ->
