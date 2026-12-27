@@ -81,6 +81,23 @@ class MomentMessageAdapter(
         holder.bind(items[position])
     }
 
+    override fun onBindViewHolder(holder: VH, position: Int, payloads: List<Any>) {
+        if (payloads.contains(PAYLOAD_AVATAR)) {
+            holder.bindAvatarOnly(items[position])
+        } else {
+            super.onBindViewHolder(holder, position, payloads)
+        }
+    }
+
+    fun refreshAvatars(userIds: Set<String>) {
+        if (userIds.isEmpty()) return
+        items.forEachIndexed { index, item ->
+            if (item.message.user_id in userIds) {
+                notifyItemChanged(index, PAYLOAD_AVATAR)
+            }
+        }
+    }
+
     inner class VH(itemView: View) : RecyclerView.ViewHolder(itemView) {
         private val ivAvatar: AvatarView = itemView.findViewById(R.id.ivAvatar)
         private val tvName: TextView = itemView.findViewById(R.id.tvName)
@@ -89,6 +106,13 @@ class MomentMessageAdapter(
         private val tvComment: TextView = itemView.findViewById(R.id.tvComment)
         private val tvExcerpt: TextView = itemView.findViewById(R.id.tvExcerpt)
         private val dotUnread: View = itemView.findViewById(R.id.dotUnread)
+
+        fun bindAvatarOnly(item: MomentMessageItem) {
+            val user = UserInfoCache.get(item.message.user_id)
+            val label = user?.name?.takeIf { it.isNotBlank() }
+                ?: itemView.context.getString(R.string.moments_anonymous)
+            ivAvatar.bind(label, user?.bestPortrait, user?.altPortrait)
+        }
 
         fun bind(item: MomentMessageItem) {
             val ctx = itemView.context
@@ -131,6 +155,8 @@ class MomentMessageAdapter(
     }
 
     private companion object {
+        val PAYLOAD_AVATAR = Any()
+
         /**
          * 相对时间：1 分钟内「刚刚」，1 小时内「N 分钟前」，当天「N 小时前」，
          * 昨天「昨天」，更早按**App 当前语言**显示月日。

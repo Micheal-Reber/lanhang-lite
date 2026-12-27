@@ -172,6 +172,24 @@ class MomentAdapter(
         holder.bind(items[position])
     }
 
+    override fun onBindViewHolder(holder: VH, position: Int, payloads: List<Any>) {
+        if (payloads.contains(PAYLOAD_AVATAR)) {
+            holder.bindAvatarOnly(items[position])
+        } else {
+            super.onBindViewHolder(holder, position, payloads)
+        }
+    }
+
+    /** 头像缓存更新后只局部重刷这些作者的头像，不动九宫格、点赞动画与展开状态 */
+    fun refreshAvatars(userIds: Set<String>) {
+        if (userIds.isEmpty()) return
+        items.forEachIndexed { index, item ->
+            if (item.feed.user_id in userIds) {
+                notifyItemChanged(index, PAYLOAD_AVATAR)
+            }
+        }
+    }
+
     override fun onViewRecycled(holder: VH) {
         super.onViewRecycled(holder)
         // 滚走的行不该再在后台把详情页打开
@@ -203,6 +221,12 @@ class MomentAdapter(
         private val tvComment: TextView = itemView.findViewById(R.id.tvComment)
         private val tvDelete: TextView = itemView.findViewById(R.id.tvDelete)
 
+        fun bindAvatarOnly(item: MomentItem) {
+            val user = UserInfoCache.get(item.feed.user_id)
+            val label = user?.name?.takeIf { it.isNotBlank() } ?: itemView.context.getString(R.string.moments_anonymous)
+            ivAvatar.bind(label, user?.bestPortrait, user?.altPortrait)
+        }
+
         fun bind(item: MomentItem) {
             val ctx = itemView.context
             ivLike.animate().cancel()
@@ -222,7 +246,6 @@ class MomentAdapter(
             // 无地址或加载失败时显示中性人形占位（AvatarView 内部处理）。
             // 地址走 bestPortrait（大图优先），主地址失败时 AvatarView 会自动试 altPortrait
             ivAvatar.bind(label, user?.bestPortrait, user?.altPortrait)
-
             tvTime.text = item.feed.create_dt?.let(::formatMomentTime).orEmpty()
 
             val text = item.content.text.orEmpty()
@@ -599,6 +622,7 @@ class MomentAdapter(
 
     companion object {
         private const val COLLAPSED_TEXT_LINES = 8
+        private val PAYLOAD_AVATAR = Any()
 
         private fun formatMomentTime(timestamp: Long): String {
             val now = System.currentTimeMillis()

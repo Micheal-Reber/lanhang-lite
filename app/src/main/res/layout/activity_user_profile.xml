@@ -79,6 +79,16 @@
                             android:textAppearance="@style/TextAppearance.Lanhang.BodyMedium"
                             android:textColor="?attr/colorOnSurfaceVariant"
                             android:visibility="gone" />
+
+                        <!-- 修改蓝航头像：仅自己看自己时出现（服务端头像接口只对本人写入开放） -->
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnChangeAvatar"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="@dimen/space_lg"
+                            android:text="@string/user_profile_change_avatar"
+                            android:visibility="gone" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 

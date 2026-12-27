@@ -153,6 +153,7 @@ class MomentSearchActivity : AppCompatActivity() {
         }
         binding.recycler.layoutManager = LinearLayoutManager(this)
         binding.recycler.adapter = adapter
+        observeAvatarChanges { ids -> adapter.refreshAvatars(ids) }
 
         // 时间筛选：只筛结果，不重扫（切回「全部时间」要能立刻还原）
         binding.chipTime.setOnCheckedStateChangeListener { _, checkedIds ->

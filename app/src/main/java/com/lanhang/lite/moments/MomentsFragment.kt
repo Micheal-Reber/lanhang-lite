@@ -137,6 +137,8 @@ class MomentsFragment : Fragment() {
         }
         binding.recycler.layoutManager = LinearLayoutManager(requireContext())
         binding.recycler.adapter = adapter
+        // 改头像后无需退出重进：UserInfoCache 广播头像变化时只局部重刷对应行的头像控件
+        viewLifecycleOwner.observeAvatarChanges { ids -> adapter.refreshAvatars(ids) }
         SwipeRefreshStyle.apply(binding.swipe)
         // 底部留白按底栏形态给（玻璃 112dp / 原生 96dp）：xml 里写死的话切换形态不会跟着变。
         // clipToPadding=false 已在布局里设好，滚到底时这段留白是可见的。

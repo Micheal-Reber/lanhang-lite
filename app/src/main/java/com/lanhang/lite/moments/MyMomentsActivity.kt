@@ -113,6 +113,7 @@ class MyMomentsActivity : AppCompatActivity() {
 
         binding.recycler.layoutManager = LinearLayoutManager(this)
         binding.recycler.adapter = concat
+        observeAvatarChanges { ids -> sections.forEach { it.list.refreshAvatars(ids) } }
         // 双击回到顶部（图标/按钮上的双击不接管）
         binding.recycler.attachDoubleTapToTop()
         binding.recycler.addOnScrollListener(object : RecyclerView.OnScrollListener() {

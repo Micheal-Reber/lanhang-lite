@@ -213,7 +213,10 @@
     <string name="im_err_token_rejected">The token was rejected, please sign in again</string>
     <string name="im_err_not_connected">Not connected, the message was not sent</string>
     <string name="im_err_send_failed">Send failed (%1$s)</string>
-    <string name="im_err_msg_too_large">Content exceeds the size limit (video thumbnail too large), try another video</string>
+    <string name="im_err_msg_too_large">Content exceeds the size limit; try sending it in shorter parts</string>
+    <string name="im_err_send_sensitive">Blocked by the server due to sensitive words</string>
+    <string name="im_send_failed_tap_resend">Failed to send. Tap to resend</string>
+    <string name="im_err_send_failed_tap_resend">Send failed (%1$s). Tap to resend</string>
     <string name="im_err_send_network">Network unavailable or disconnected</string>
     <string name="im_err_send_timeout">Send timed out, please try again</string>
     <string name="im_err_send_rate_limit">Sending too fast, please try again later</string>
@@ -762,6 +765,15 @@
     <string name="user_profile_title">Profile</string>
     <string name="user_profile_title_self">My profile</string>
     <string name="user_profile_posts">Posts</string>
+    <string name="moments_expand_text">Read more</string>
+    <string name="moments_collapse_text">Collapse</string>
+    <string name="user_profile_change_avatar">Change avatar</string>
+    <string name="user_profile_avatar_uploading">Uploading avatar…</string>
+    <string name="avatar_preview_title">Preview new avatar</string>
+    <string name="avatar_preview_message">The image will be center-cropped into 512×512 thumbnail and 1024×1024 full-size versions. Note: school organization sync may overwrite a custom avatar.</string>
+    <string name="avatar_upload_confirm">Upload</string>
+    <string name="avatar_change_success">Avatar updated</string>
+    <string name="avatar_change_failed">Could not change avatar</string>
     <string name="user_profile_label_phone">Phone</string>
     <string name="user_profile_label_staff_no">Student ID</string>
     <string name="user_profile_label_work_no">Staff ID</string>

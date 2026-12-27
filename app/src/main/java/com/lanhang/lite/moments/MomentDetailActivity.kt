@@ -89,6 +89,7 @@ class MomentDetailActivity : AppCompatActivity() {
         actions = MomentActions(this, adapter)
         binding.recycler.layoutManager = LinearLayoutManager(this)
         binding.recycler.adapter = adapter
+        observeAvatarChanges { ids -> adapter.refreshAvatars(ids) }
         // 双击回到顶部
         binding.recycler.attachDoubleTapToTop()
         binding.swipe.setOnRefreshListener { load(fromSwipe = true) }

@@ -4,9 +4,15 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.view.View
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -28,6 +34,7 @@ import com.lanhang.lite.net.StaffBrief
 import com.lanhang.lite.net.UserStatus
 import com.lanhang.lite.session.Logout
 import com.lanhang.lite.session.Session
+import com.lanhang.lite.settings.AvatarChanger
 import com.lanhang.lite.settings.Diagnostics
 import com.lanhang.lite.ui.LoginActivity
 import kotlin.coroutines.cancellation.CancellationException
@@ -67,6 +74,14 @@ class UserProfileActivity : AppCompatActivity() {
     private val targetId: String by lazy { intent.getStringExtra(EXTRA_USER_ID).orEmpty() }
 
     private val isSelf: Boolean get() = targetId.isNotEmpty() && targetId == Session.userId
+
+    @Volatile
+    private var uploadingAvatar = false
+
+    /** 系统图片选择器（Photo Picker，无需存储权限） */
+    private val avatarPicker = registerForActivityResult(
+        ActivityResultContracts.PickVisualMedia()
+    ) { uri -> if (uri != null) previewPickedAvatar(uri) }
 
     /** 一次拉取的全部输入，避免绑定阶段再访问网络 */
     private data class ProfileData(
@@ -122,6 +137,13 @@ class UserProfileActivity : AppCompatActivity() {
         // 别人的资料页不该有「退出登录」
         binding.btnLogout.isVisible = isSelf
         binding.btnLogout.setOnClickListener { confirmLogout() }
+
+        // 修改蓝航头像（官方 App 无入口，服务端对本人开放）：按钮 + 自己头像点击都能触发
+        binding.btnChangeAvatar.isVisible = isSelf
+        binding.btnChangeAvatar.setOnClickListener { launchAvatarPicker() }
+        if (isSelf) {
+            binding.ivAvatar.setOnClickListener { launchAvatarPicker() }
+        }
 
         // 发私信：im 版才注入实现（lite 版 ImBridge 是空壳），且不给自己发
         val canMessage = !isSelf && com.lanhang.lite.core.ImBridge.canOpen()
@@ -686,6 +708,118 @@ class UserProfileActivity : AppCompatActivity() {
             }
         )
         finish()
+    }
+
+    // ---------------- 修改蓝航头像 ----------------
+
+    private fun launchAvatarPicker() {
+        if (uploadingAvatar) return
+        avatarPicker.launch(
+            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+        )
+    }
+
+    private fun previewPickedAvatar(uri: Uri) {
+        lifecycleScope.launch {
+            val preview = try {
+                withContext(Dispatchers.IO) {
+                    AvatarChanger.previewSquare(this@UserProfileActivity, uri)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (e.isCancellation) return@launch
+                Diagnostics.record(this@UserProfileActivity, TAG, e)
+                toast(e.userMessage(this@UserProfileActivity, R.string.error_image_invalid))
+                return@launch
+            }
+            if (isFinishing || isDestroyed) return@launch
+
+            val density = resources.displayMetrics.density
+            val side = (200 * density).toInt()
+            val container = LinearLayout(this@UserProfileActivity).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = android.view.Gravity.CENTER_HORIZONTAL
+                setPadding((24 * density).toInt(), (8 * density).toInt(), (24 * density).toInt(), 0)
+            }
+            container.addView(
+                ImageView(this@UserProfileActivity).apply {
+                    scaleType = ImageView.ScaleType.CENTER_CROP
+                    setImageBitmap(preview)
+                },
+                LinearLayout.LayoutParams(side, side),
+            )
+            container.addView(
+                TextView(this@UserProfileActivity).apply {
+                    setText(R.string.avatar_preview_message)
+                    textSize = 13f
+                    gravity = android.view.Gravity.CENTER
+                    setTextColor(
+                        com.google.android.material.color.MaterialColors.getColor(
+                            this,
+                            com.google.android.material.R.attr.colorOnSurfaceVariant,
+                        ),
+                    )
+                },
+                LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                ).apply { topMargin = (16 * density).toInt() },
+            )
+
+            MaterialAlertDialogBuilder(this@UserProfileActivity)
+                .setTitle(R.string.avatar_preview_title)
+                .setView(container)
+                .setNegativeButton(R.string.common_cancel, null)
+                .setPositiveButton(R.string.avatar_upload_confirm) { _, _ ->
+                    uploadAvatar(uri)
+                }
+                .show()
+        }
+    }
+
+    private fun uploadAvatar(uri: Uri) {
+        if (uploadingAvatar) return
+        uploadingAvatar = true
+        binding.btnChangeAvatar.isEnabled = false
+        binding.btnChangeAvatar.setText(R.string.user_profile_avatar_uploading)
+        lifecycleScope.launch {
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    AvatarChanger.change(applicationContext, uri)
+                }
+                if (isFinishing || isDestroyed) return@launch
+                Session.avatarUrl = result.displayUrl
+                Session.avatarFetchedAt = System.currentTimeMillis()
+                UserInfoCache.remember(
+                    StaffBrief(
+                        id = Session.userId,
+                        name = Session.name.ifBlank { null },
+                        portrait_url = result.thumbUrl.ifBlank { result.bigUrl },
+                        portrait_big_url = result.bigUrl.ifBlank { result.thumbUrl },
+                    )
+                )
+                val name = UserInfoCache.get(Session.userId)?.name ?: Session.name
+                binding.ivAvatar.bind(name, result.displayUrl, result.thumbUrl)
+                // 5 秒后后台再拉一次批量接口校准缓存（带 60 秒新头像保护，不会被同步延迟盖回旧图）
+                UserInfoCache.scheduleRefresh(listOf(Session.userId), delayMs = 5000L)
+                toast(getString(R.string.avatar_change_success))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (e.isCancellation) return@launch
+                Diagnostics.record(this@UserProfileActivity, TAG, e)
+                if (!isFinishing && !isDestroyed) {
+                    toast(e.userMessage(this@UserProfileActivity, R.string.avatar_change_failed))
+                }
+            } finally {
+                uploadingAvatar = false
+                if (!isFinishing && !isDestroyed) {
+                    binding.btnChangeAvatar.isEnabled = true
+                    binding.btnChangeAvatar.setText(R.string.user_profile_change_avatar)
+                }
+            }
+        }
     }
 
     private fun showError(message: String) {

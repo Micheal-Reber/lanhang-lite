@@ -9,7 +9,9 @@ import com.lanhang.lite.schedule.AppContext
 import com.lanhang.lite.session.Session
 import com.lanhang.lite.settings.Diagnostics
 import java.util.concurrent.ConcurrentHashMap
+import androidx.lifecycle.LifecycleOwner
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
@@ -26,6 +28,62 @@ object UserInfoCache {
 
     /** `/staffs/batch` 单次最多带多少个 id（超出就分片，见 [resolve]） */
     private const val BATCH_SIZE = 100
+
+    private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val listeners = java.util.concurrent.CopyOnWriteArraySet<(Set<String>) -> Unit>()
+    private val appScope = kotlinx.coroutines.CoroutineScope(
+        kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main
+    )
+
+    /** 刚通过 remember 写入的新头像时间戳：60 秒内的批量接口校准不得把它盖回旧图（组织架构库同步有延迟） */
+    private val localAvatarAt = ConcurrentHashMap<String, Long>()
+
+    fun addListener(listener: (Set<String>) -> Unit) {
+        listeners.add(listener)
+    }
+
+    fun removeListener(listener: (Set<String>) -> Unit) {
+        listeners.remove(listener)
+    }
+
+    private fun notifyChanged(ids: Set<String>) {
+        if (ids.isEmpty() || listeners.isEmpty()) return
+        mainHandler.post {
+            listeners.forEach { l ->
+                runCatching { l(ids) }
+            }
+        }
+    }
+
+    /**
+     * 延迟强制拉一次 `/staffs/batch` 校准头像缓存。
+     * 刚改完头像时立刻拉 batch 可能因组织架构同步延迟拿到旧值，所以延迟 [delayMs] 再拉，
+     * 且 60 秒内若 batch 头像与刚写入的新头像不同，保留本地新头像。
+     */
+    fun scheduleRefresh(ids: Collection<String>, delayMs: Long = 5000L) {
+        val targets = ids.filter { it.isNotBlank() }.distinct()
+        if (targets.isEmpty()) return
+        appScope.launch {
+            kotlinx.coroutines.delay(delayMs)
+            withContext(Dispatchers.IO) {
+                targets.chunked(BATCH_SIZE).forEach { chunk ->
+                    val rows = runCatching { RceApi.staffsBatch(chunk)?.data.orEmpty() }.getOrDefault(emptyList())
+                    rows.forEach { brief ->
+                        val id = brief.id ?: return@forEach
+                        val cached = cache[id]
+                        val stampedAt = localAvatarAt[id] ?: 0L
+                        val withinProtectWindow = System.currentTimeMillis() - stampedAt < 60_000L
+                        if (withinProtectWindow && cached != null &&
+                            cached.bestPortrait.isNotBlank() && brief.bestPortrait != cached.bestPortrait
+                        ) {
+                            return@forEach
+                        }
+                        put(brief)
+                    }
+                }
+            }
+        }
+    }
 
     fun get(id: String?): StaffBrief? {
         val key = id?.takeIf { it.isNotBlank() } ?: return null
@@ -54,6 +112,9 @@ object UserInfoCache {
      */
     fun remember(brief: StaffBrief) {
         if (brief.name.isNullOrBlank() && brief.bestPortrait.isBlank()) return
+        if (brief.bestPortrait.isNotBlank()) {
+            brief.id?.let { localAvatarAt[it] = System.currentTimeMillis() }
+        }
         put(brief)
     }
 
@@ -72,6 +133,10 @@ object UserInfoCache {
             brief.copy(portrait_url = old.portrait_url, portrait_big_url = old.portrait_big_url)
         } else {
             brief
+        }
+        // 只在「已有记录的头像地址发生变化」时广播：初次批量填充由各列表自己的 submit 负责，不用额外刷
+        if (old != null && old.bestPortrait != cache[id]?.bestPortrait) {
+            notifyChanged(setOf(id))
         }
     }
 
@@ -147,6 +212,20 @@ object UserInfoCache {
  * 去重交给 [UserInfoCache.resolve]（它内部会 `distinct()` 且对已缓存的直接跳过），
  * 调用方不用担心同一批里有重复 id。
  */
+/**
+ * 在 Activity / Fragment 生命周期内订阅 [UserInfoCache] 的头像变更（START 订阅、STOP/DESTROY 退订）。
+ * Fragment 传 `viewLifecycleOwner` 时回调里不会碰到已销毁的 binding。
+ */
+fun LifecycleOwner.observeAvatarChanges(onChanged: (Set<String>) -> Unit) {
+    val listener: (Set<String>) -> Unit = { ids -> onChanged(ids) }
+    val observer = object : androidx.lifecycle.DefaultLifecycleObserver {
+        override fun onStart(owner: LifecycleOwner) = UserInfoCache.addListener(listener)
+        override fun onStop(owner: LifecycleOwner) = UserInfoCache.removeListener(listener)
+        override fun onDestroy(owner: LifecycleOwner) = UserInfoCache.removeListener(listener)
+    }
+    lifecycle.addObserver(observer)
+}
+
 fun momentParticipants(feeds: Collection<MomentFeed>): List<String> {
     val ids = LinkedHashSet<String>()
     feeds.forEach { feed ->
