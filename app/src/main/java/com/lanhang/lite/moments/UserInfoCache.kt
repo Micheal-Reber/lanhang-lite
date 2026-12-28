@@ -70,6 +70,7 @@ object UserInfoCache {
                     val rows = runCatching { RceApi.staffsBatch(chunk)?.data.orEmpty() }.getOrDefault(emptyList())
                     rows.forEach { brief ->
                         val id = brief.id ?: return@forEach
+                        if (id == Session.userId) com.lanhang.lite.settings.MyAvatarGuard.onServerBrief(brief)
                         val cached = cache[id]
                         val stampedAt = localAvatarAt[id] ?: 0L
                         val withinProtectWindow = System.currentTimeMillis() - stampedAt < 60_000L
@@ -87,7 +88,7 @@ object UserInfoCache {
 
     fun get(id: String?): StaffBrief? {
         val key = id?.takeIf { it.isNotBlank() } ?: return null
-        cache[key]?.let { return it }
+        cache[key]?.let { return com.lanhang.lite.settings.MyAvatarGuard.applyToBrief(it) }
         // 兜底：自己的姓名登录时就有（`Session.name`），不必等网络。
         // 刻意**不写进 cache**——留着让 [resolve] 去取含头像的完整记录。
         return selfBrief(key)
@@ -129,10 +130,11 @@ object UserInfoCache {
     private fun put(brief: StaffBrief) {
         val id = brief.id?.takeIf { it.isNotBlank() } ?: return
         val old = cache[id]
-        cache[id] = if (old != null && old.bestPortrait.isNotBlank() && brief.bestPortrait.isBlank()) {
-            brief.copy(portrait_url = old.portrait_url, portrait_big_url = old.portrait_big_url)
+        val guarded = com.lanhang.lite.settings.MyAvatarGuard.applyToBrief(brief)
+        cache[id] = if (old != null && old.bestPortrait.isNotBlank() && guarded.bestPortrait.isBlank()) {
+            guarded.copy(portrait_url = old.portrait_url, portrait_big_url = old.portrait_big_url)
         } else {
-            brief
+            guarded
         }
         // 只在「已有记录的头像地址发生变化」时广播：初次批量填充由各列表自己的 submit 负责，不用额外刷
         if (old != null && old.bestPortrait != cache[id]?.bestPortrait) {
@@ -155,7 +157,10 @@ object UserInfoCache {
                 // 一次性全塞给 /staffs/batch 容易被服务端截断，截断后界面就是一片「用户」
                 missing.chunked(BATCH_SIZE).forEach { chunk ->
                     val rows = RceApi.staffsBatch(chunk)?.data.orEmpty()
-                    rows.forEach { brief -> put(brief) }
+                    rows.forEach { brief ->
+                        if (brief.id == Session.userId) com.lanhang.lite.settings.MyAvatarGuard.onServerBrief(brief)
+                        put(brief)
+                    }
                     // 批量接口没把人解析全（含返回空 data）必须留痕：以前这里静默，
                     // 表现是整屏头像空白却一条日志都没有，只能靠翻 coil 缓存反推
                     if (rows.size < chunk.size) {
@@ -180,6 +185,21 @@ object UserInfoCache {
     fun clear() {
         cache.clear()
         retried.clear()
+    }
+
+    /**
+     * 立即把缓存里某人的头像改为指定地址并广播（撤回自定义头像时先本地对齐，不等网络），
+     * 随后延迟拉一次 `/staffs/batch` 与服务端最终状态对齐。
+     */
+    fun updatePortraitNow(id: String, thumb: String, big: String) {
+        if (id.isBlank()) return
+        val t = thumb.ifBlank { big }
+        if (t.isBlank()) return
+        localAvatarAt.remove(id)
+        val b = big.ifBlank { t }
+        val old = cache[id]
+        if (old != null) put(old.copy(portrait_url = t, portrait_big_url = b))
+        scheduleRefresh(listOf(id), delayMs = 1000L)
     }
 
     /**

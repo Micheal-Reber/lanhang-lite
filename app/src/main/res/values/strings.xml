@@ -696,9 +696,15 @@
     <string name="user_profile_change_avatar">修改头像</string>
     <string name="user_profile_avatar_uploading">正在上传头像…</string>
     <string name="avatar_preview_title">预览新头像</string>
-    <string name="avatar_preview_message">图片将居中裁剪为 512×512 缩略图与 1024×1024 大图。提示：学校组织架构定时同步可能会覆盖自定义头像。</string>
+    <string name="avatar_preview_message">图片将居中裁剪为 512×512 缩略图与 1024×1024 大图。上传后本机会锁定显示新头像；若学校定时同步把服务端头像改回旧图，App 会在后台自动写回（有冷却间隔，官方客户端上仍以服务端为准）。</string>
     <string name="avatar_upload_confirm">确认上传</string>
     <string name="avatar_change_success">头像已更新</string>
+    <string name="user_profile_restore_avatar">恢复原版头像</string>
+    <string name="avatar_restore_title">恢复学校原版头像？</string>
+    <string name="avatar_restore_message">将撤回自定义头像：关闭本机头像锁定与自动写回、清除本地保存的自定义头像，并尝试把服务端头像改回学校原版。</string>
+    <string name="avatar_restoring">正在恢复原版头像…</string>
+    <string name="avatar_restore_success">已恢复学校原版头像</string>
+    <string name="avatar_restore_local_only">本机自定义头像已撤回；服务端暂未改回，将随学校同步恢复</string>
     <string name="avatar_change_failed">头像修改失败</string>
     <string name="user_profile_label_phone">手机号</string>
     <string name="user_profile_label_staff_no">学号</string>
@@ -1263,4 +1269,13 @@
     <string name="error_net_ssl">加密连接被打断，通常是运营商在干扰 HTTPS；换个网络或用 VPN</string>
     <string name="error_net_reset">连接被中断，网络限制的可能性大；试试校园网或 VPN</string>
     <string name="error_net_with_cause">%1$s（%2$s）</string>
+    <!-- 私信发图前的预览 / 涂鸦 / 附言确认页 -->
+    <string name="im_edit_image_title">编辑图片</string>
+    <string name="im_doodle">涂鸦</string>
+    <string name="im_crop">裁剪</string>
+    <string name="im_crop_ratio_free">自由</string>
+    <string name="im_undo">撤销</string>
+    <string name="im_brush_thin">细笔</string>
+    <string name="im_brush_thick">粗笔</string>
+    <string name="im_caption_hint">给朋友留言…</string>
 </resources>

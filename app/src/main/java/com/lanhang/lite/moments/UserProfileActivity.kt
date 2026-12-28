@@ -35,6 +35,7 @@ import com.lanhang.lite.net.UserStatus
 import com.lanhang.lite.session.Logout
 import com.lanhang.lite.session.Session
 import com.lanhang.lite.settings.AvatarChanger
+import com.lanhang.lite.settings.MyAvatarGuard
 import com.lanhang.lite.settings.Diagnostics
 import com.lanhang.lite.ui.LoginActivity
 import kotlin.coroutines.cancellation.CancellationException
@@ -141,6 +142,8 @@ class UserProfileActivity : AppCompatActivity() {
         // 修改蓝航头像（官方 App 无入口，服务端对本人开放）：按钮 + 自己头像点击都能触发
         binding.btnChangeAvatar.isVisible = isSelf
         binding.btnChangeAvatar.setOnClickListener { launchAvatarPicker() }
+        binding.btnRestoreAvatar.isVisible = isSelf && MyAvatarGuard.hasPinnedAvatar()
+        binding.btnRestoreAvatar.setOnClickListener { confirmRestoreAvatar() }
         if (isSelf) {
             binding.ivAvatar.setOnClickListener { launchAvatarPicker() }
         }
@@ -513,7 +516,13 @@ class UserProfileActivity : AppCompatActivity() {
         // 大图优先（就是这一页显示的那一档）；资料接口没给地址时才用缓存里的
         val avatar = staff?.bestPortrait.orEmpty().ifBlank { fallback?.bestPortrait.orEmpty() }
         // 自己看自己时顺手把头像地址存进 Session：设置页账号卡冷启动就能直接出图
-        if (isSelf && avatar.isNotBlank()) {
+        val localSelf = if (isSelf) {
+            com.lanhang.lite.settings.MyAvatarGuard.onServerBrief(staff)
+            com.lanhang.lite.settings.MyAvatarGuard.selfDisplayUrl()
+        } else {
+            null
+        }
+        if (isSelf && avatar.isNotBlank() && localSelf == null) {
             Session.avatarUrl = avatar
             Session.avatarFetchedAt = System.currentTimeMillis()
         }
@@ -521,7 +530,13 @@ class UserProfileActivity : AppCompatActivity() {
             ?: UserInfoCache.nameOf(targetId)
             ?: getString(R.string.moments_anonymous)
         val alt = staff?.altPortrait.orEmpty().ifBlank { fallback?.altPortrait.orEmpty() }
-        binding.ivAvatar.bind(name, avatar.takeIf { it.isNotBlank() }, alt.takeIf { it.isNotBlank() })
+        binding.ivAvatar.bind(
+            name,
+            (localSelf ?: avatar).takeIf { it.isNotBlank() },
+            if (localSelf != null) null else alt.takeIf { it.isNotBlank() },
+        )
+
+        binding.btnRestoreAvatar.isVisible = isSelf && MyAvatarGuard.hasPinnedAvatar()
 
         binding.tvName.text = name
 
@@ -800,9 +815,15 @@ class UserProfileActivity : AppCompatActivity() {
                     )
                 )
                 val name = UserInfoCache.get(Session.userId)?.name ?: Session.name
-                binding.ivAvatar.bind(name, result.displayUrl, result.thumbUrl)
+                val localDisplay = com.lanhang.lite.settings.MyAvatarGuard.selfDisplayUrl()
+                binding.ivAvatar.bind(
+                    name,
+                    localDisplay ?: result.displayUrl,
+                    if (localDisplay != null) null else result.thumbUrl,
+                )
                 // 5 秒后后台再拉一次批量接口校准缓存（带 60 秒新头像保护，不会被同步延迟盖回旧图）
                 UserInfoCache.scheduleRefresh(listOf(Session.userId), delayMs = 5000L)
+                binding.btnRestoreAvatar.isVisible = isSelf && MyAvatarGuard.hasPinnedAvatar()
                 toast(getString(R.string.avatar_change_success))
             } catch (e: CancellationException) {
                 throw e
@@ -819,6 +840,50 @@ class UserProfileActivity : AppCompatActivity() {
                     binding.btnChangeAvatar.setText(R.string.user_profile_change_avatar)
                 }
             }
+        }
+    }
+
+    private fun confirmRestoreAvatar() {
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.avatar_restore_title)
+            .setMessage(R.string.avatar_restore_message)
+            .setNegativeButton(R.string.common_cancel, null)
+            .setPositiveButton(R.string.common_confirm) { _, _ -> restoreAvatar() }
+            .show()
+    }
+
+    private fun restoreAvatar() {
+        if (uploadingAvatar) return
+        uploadingAvatar = true
+        binding.btnChangeAvatar.isEnabled = false
+        binding.btnRestoreAvatar.isEnabled = false
+        binding.btnChangeAvatar.setText(R.string.avatar_restoring)
+        lifecycleScope.launch {
+            val outcome = withContext(Dispatchers.IO) {
+                runCatching { MyAvatarGuard.restoreSchoolOriginal(applicationContext) }.getOrNull()
+            }
+            if (isFinishing || isDestroyed) return@launch
+            uploadingAvatar = false
+            binding.btnChangeAvatar.isEnabled = true
+            binding.btnChangeAvatar.setText(R.string.user_profile_change_avatar)
+            binding.btnRestoreAvatar.isEnabled = true
+            binding.btnRestoreAvatar.isVisible = false
+            if (outcome == null) {
+                toast(R.string.avatar_change_failed)
+                return@launch
+            }
+            val displayUrl = outcome.bigUrl.ifBlank { outcome.thumbUrl }
+            val name = UserInfoCache.nameOf(Session.userId) ?: Session.name
+            binding.ivAvatar.bind(name, displayUrl.takeIf { it.isNotBlank() }, null)
+            if (outcome.thumbUrl.isNotBlank()) {
+                UserInfoCache.updatePortraitNow(Session.userId, outcome.thumbUrl, outcome.bigUrl)
+            }
+            toast(
+                getString(
+                    if (outcome.serverOk) R.string.avatar_restore_success
+                    else R.string.avatar_restore_local_only
+                )
+            )
         }
     }
 

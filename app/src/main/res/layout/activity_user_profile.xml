@@ -89,6 +89,17 @@
                             android:layout_marginTop="@dimen/space_lg"
                             android:text="@string/user_profile_change_avatar"
                             android:visibility="gone" />
+
+                        <!-- 撤回自定义头像、恢复学校原版：仅本机有锁定的自定义头像时出现 -->
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnRestoreAvatar"
+                            style="@style/Widget.Material3.Button.TextButton"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:text="@string/user_profile_restore_avatar"
+                            android:textSize="13sp"
+                            android:visibility="gone" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 

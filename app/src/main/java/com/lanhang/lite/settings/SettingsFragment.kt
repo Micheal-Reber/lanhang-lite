@@ -298,8 +298,9 @@ class SettingsFragment : Fragment() {
             // 批量接口就带 portrait_big_url（实测），不用再单独查 /staffs/{id}
             UserInfoCache.resolve(listOf(id))
             val brief = UserInfoCache.get(id)
+            MyAvatarGuard.onServerBrief(brief)
             val url = brief?.bestPortrait.orEmpty()
-            if (url.isBlank()) return@launch
+            if (url.isBlank() && MyAvatarGuard.selfDisplayUrl() == null) return@launch
             // 万一只有缩略图地址，别把 Session 里已有的大图地址覆盖掉
             if (brief?.portrait_big_url.isNullOrBlank() && Session.avatarUrl.isNotBlank()) return@launch
             Session.avatarUrl = url
@@ -311,6 +312,12 @@ class SettingsFragment : Fragment() {
     /** 头像加载：照片取不到就留空，不弹提示——头像失败不该打断设置页 */
     private fun showAvatar(url: String, brief: StaffBrief?) {
         val b = _binding ?: return
+        // 本人头像本地锁定开启时优先显示本地持久化图，不被服务端组织架构同步覆盖影响
+        val local = MyAvatarGuard.selfDisplayUrl()
+        if (local != null) {
+            b.ivAccountAvatar.bind(Session.name.ifBlank { Session.username }, local, null)
+            return
+        }
         // 主地址挂了还能试另一档（同一张图的另一个尺寸）
         val alt = brief?.altPortrait?.takeIf { it.isNotBlank() && it != url }
         b.ivAccountAvatar.bind(Session.name.ifBlank { Session.username }, url, alt)

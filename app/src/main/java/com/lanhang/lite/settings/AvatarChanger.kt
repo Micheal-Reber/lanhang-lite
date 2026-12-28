@@ -34,7 +34,8 @@ import okhttp3.RequestBody.Companion.toRequestBody
  * 4. `PUT /api/staffs/{uid}/portrait` body 同时带 `portrait_url` 与 `portrait_big_url`（两个字段独立，必须一起写）
  * 5. 回读 `GET /api/staffs/{uid}` 确认生效；若 PUT 超时/报错也先回读，避免「其实已经写成功却报失败」
  *
- * 注意：学校组织架构定时同步可能把 staff 头像覆盖回原值，这一点在确认弹窗里已告知用户。
+ * 注意：学校组织架构定时同步可能把 staff 头像覆盖回原值。
+ * 上传确认成功后交给 [MyAvatarGuard] 把图片落盘并锁定本地显示、检测到服务端被改回时自动写回。
  */
 object AvatarChanger {
     private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
@@ -52,6 +53,14 @@ object AvatarChanger {
         val displayUrl: String get() = bigUrl.ifBlank { thumbUrl }
     }
 
+    private class UploadOutcome(
+        val result: Result,
+        val thumbJpg: ByteArray,
+        val bigJpg: ByteArray,
+        val prevThumbUrl: String,
+        val prevBigUrl: String,
+    )
+
     /** 给确认弹窗生成预览：已按 EXIF 转正并居中裁成正方形（最长 [size] 像素） */
     fun previewSquare(context: Context, uri: Uri, size: Int = 512): Bitmap {
         val src = decodeOrientedSquare(context, uri, targetHint = size)
@@ -63,6 +72,43 @@ object AvatarChanger {
 
     /** 同步执行完整上传链路；必须在 IO 线程调用 */
     fun change(context: Context, uri: Uri): Result {
+        val outcome = changeInternal(context, uri)
+        runCatching {
+            MyAvatarGuard.onAvatarUploaded(
+                context,
+                outcome.result.thumbUrl,
+                outcome.result.bigUrl,
+                outcome.thumbJpg,
+                outcome.bigJpg,
+                outcome.prevThumbUrl,
+                outcome.prevBigUrl,
+            )
+        }
+        return outcome.result
+    }
+
+    /**
+     * 用已上传好的两档 URL 重新 PUT 一次头像字段（学校组织架构同步把头像覆盖回去时调用），
+     * 不需要重新上传图片字节。必须在 IO 线程调用。
+     */
+    fun reapplyPortrait(thumbUrl: String, bigUrl: String): Boolean {
+        val uid = Session.userId.takeIf { it.isNotBlank() } ?: return false
+        val t = thumbUrl.ifBlank { bigUrl }
+        val b = bigUrl.ifBlank { thumbUrl }
+        if (t.isBlank() || b.isBlank()) return false
+        val payload = JsonObject().apply {
+            addProperty("portrait_url", t)
+            addProperty("portrait_big_url", b)
+        }.toString()
+        runCatching { putPortrait(uid, payload) }
+        // PUT 可能超时但实际已写入，统一以回读结果为准（与 change 的回读策略一致）
+        val after = runCatching { readStaff(uid) }.getOrNull() ?: return false
+        val rt = after.get("portrait_url")?.asStringOrNull().orEmpty()
+        val rb = after.get("portrait_big_url")?.asStringOrNull().orEmpty()
+        return rt == t && rb == b
+    }
+
+    private fun changeInternal(context: Context, uri: Uri): UploadOutcome {
         val uid = Session.userId.takeIf { it.isNotBlank() }
             ?: throw ApiException(-3, TextRef.Res(R.string.user_profile_not_found))
 
@@ -103,7 +149,7 @@ object AvatarChanger {
             val t = afterError?.get("portrait_url")?.asStringOrNull().orEmpty()
             val b = afterError?.get("portrait_big_url")?.asStringOrNull().orEmpty()
             if (t == thumbUrl && b == bigUrl) {
-                return Result(t, b)
+                return UploadOutcome(Result(t, b), thumbJpg, bigJpg, oldThumb, oldBig)
             }
             if ((t.isNotBlank() && t != oldThumb) || (b.isNotBlank() && b != oldBig)) {
                 // 只写进去了一半或字段异常：拿旧值回滚（旧值为空则不写空串，保留现状交给用户重试）
@@ -132,10 +178,23 @@ object AvatarChanger {
             if (b.isNotBlank()) lastB = b
             val matches = (t == thumbUrl && b == bigUrl) ||
                 (t.isNotBlank() && b.isNotBlank() && t != oldThumb && b != oldBig)
-            if (matches) return Result(t.ifBlank { thumbUrl }, b.ifBlank { bigUrl })
+            if (matches) {
+                return UploadOutcome(
+                    Result(t.ifBlank { thumbUrl }, b.ifBlank { bigUrl }), thumbJpg, bigJpg, oldThumb, oldBig,
+                )
+            }
         }
         // 回读仍不一致：字段已非空就按新上传地址展示，但交给下次刷新对齐
-        return Result(thumbUrl, bigUrl)
+        return UploadOutcome(Result(thumbUrl, bigUrl), thumbJpg, bigJpg, oldThumb, oldBig)
+    }
+
+    /** 读服务端当前保存的两档头像 URL（IO 线程调用）；读不到返回 null */
+    fun currentServerPortrait(): Pair<String, String>? {
+        val uid = Session.userId.takeIf { it.isNotBlank() } ?: return null
+        val obj = runCatching { readStaff(uid) }.getOrNull() ?: return null
+        val t = obj.get("portrait_url")?.asStringOrNull().orEmpty()
+        val b = obj.get("portrait_big_url")?.asStringOrNull().orEmpty()
+        return t to b
     }
 
     private fun readStaff(uid: String): JsonObject? {
