@@ -9,14 +9,14 @@ import okhttp3.Request
 
 /**
  * 课表 miniapp 接口：
- * 1. GET go.nchu.edu.cn/?id=78&state=/schedule （带 Token/Version/DeviceID 头）
+ * 1. GET https://go.nchu.edu.cn/?id=78&state=/schedule （带 Token/Version/DeviceID 头，HTTPS）
  *    → 服务端 302 到 miniapp.app.nchu.edu.cn/api/auth?uid=...&signtext=...&redir=/schedule
- * 2. 跟随后拿到 miniapp 会话 Cookie
- * 3. GET miniapp.app.nchu.edu.cn/api/common?method=GetSchedule&week=N
+ * 2. 跟随后拿到 miniapp 会话 Cookie（手动跟随，Token 头只发第一跳，见 [GatewayAuth]）
+ * 3. GET miniapp.app.nchu.edu.cn/api/common?method=GetSchedule&week=N（该站不支持 443，仅 http）
  */
 object MiniappApi {
     private const val TAG = "MiniappApi"
-    private const val GO_URL = "http://go.nchu.edu.cn/?id=78&state=/schedule"
+    private const val GO_URL = "https://go.nchu.edu.cn/?id=78&state=/schedule"
     private const val MINIAPP = "http://miniapp.app.nchu.edu.cn"
     private lateinit var appContext: android.content.Context
 
@@ -41,21 +41,19 @@ object MiniappApi {
                 Log.w(TAG, "refresh ldapToken failed: $e")
             }
         }
-        val req = Request.Builder()
-            .url(GO_URL)
-            .header("User-Agent", UA)
-            .header("Token", Session.ldapToken)
-            .header("Version", Session.appVersion)
-            .header("DeviceID", deviceId)
-            .get()
-            .build()
         return try {
-            client().newCall(req).execute().use { resp ->
-                val body = resp.body?.string().orEmpty()
-                Log.d(TAG, "handshake code=${resp.code} url=${resp.request.url} body=${body.take(300)}")
-                // 会话 Cookie 已存进 ApiClient 的 CookieJar
-                resp.code in 200..299 && !body.contains("身份鉴权失败") && !body.contains("Error.aspx")
-            }
+            val resp = GatewayAuth.get(
+                startUrl = GO_URL,
+                token = Session.ldapToken,
+                version = Session.appVersion,
+                deviceId = deviceId,
+                ua = UA,
+            )
+            Log.d(TAG, "handshake code=${resp.code} url=${resp.finalUrl} body=${resp.body.take(300)}")
+            // 会话 Cookie 已存进 ApiClient 的 CookieJar
+            resp.code in 200..299 &&
+                !resp.body.contains("身份鉴权失败") &&
+                !resp.body.contains("Error.aspx")
         } catch (e: Exception) {
             Log.e(TAG, "handshake failed: $e")
             false

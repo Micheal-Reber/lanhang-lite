@@ -12,9 +12,9 @@ import java.util.concurrent.TimeUnit
  *
  * 数据链（已实测，见 AGENTS「查用电」一节）：
  * ```
- * GET http://go.nchu.edu.cn/?id=18      （带 Token: ldapToken，**不跟随重定向**）
+ * GET https://go.nchu.edu.cn/?id=18     （带 Token: ldapToken，HTTPS，**不跟随重定向**）
  *   → 302 http://m.app.nchu.edu.cn/hq/RemainEle.aspx?uid=...&time=...&signtext=...
- *   → 该页是服务端渲染的 HTML，三个 <h3 class="info-txt"> 依次是 寝室 / 剩余 / 已用
+ *   → 该页是服务端渲染的 HTML（m.app 不支持 443），三个 <h3 class="info-txt"> 依次是 寝室 / 剩余 / 已用
  * ```
  * `signtext` 由网关生成，客户端不需要自己签名 —— 这也是为什么必须先拿 ldapToken
  * 再请求入口，而不能直接拼 RemainEle.aspx。
@@ -24,7 +24,7 @@ import java.util.concurrent.TimeUnit
  */
 object ElectricityApi {
 
-    private const val ENTRY = "http://go.nchu.edu.cn/?id=18"
+    private const val ENTRY = "https://go.nchu.edu.cn/?id=18"
     private const val UA = "Mozilla/5.0 (Linux; Android 16) NchuApp/1.0.14"
 
     /** 解析结果（字段保留服务端原始字符串，`--` 之类的占位原样透传） */
@@ -65,6 +65,11 @@ object ElectricityApi {
         val location = noRedirect.newCall(entryReq).execute().use { resp ->
             resp.header("Location")
         } ?: return null
+
+        // location 含 uid/signtext，必须确认仍指向校内域，防被引到外部服务器
+        val targetHost = runCatching { java.net.URI(location).host }.getOrNull()
+            ?: return null
+        if (targetHost != "nchu.edu.cn" && !targetHost.endsWith(".nchu.edu.cn")) return null
 
         val pageReq = Request.Builder()
             .url(location)

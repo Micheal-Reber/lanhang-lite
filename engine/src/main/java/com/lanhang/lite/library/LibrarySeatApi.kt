@@ -45,8 +45,8 @@ object LibrarySeatApi {
     /** 座位系统的独立站点（与蓝航 OA 不同域，Cookie 也是独立一套） */
     private const val HOST = "http://lib-zw.lib.nchu.edu.cn"
 
-    /** 统一身份网关里「座位预约」的应用 id */
-    private const val GATEWAY = "http://go.nchu.edu.cn/?id=76"
+    /** 统一身份网关里「座位预约」的应用 id（走 https，避免 Token 头在明文链路上传输） */
+    private const val GATEWAY = "https://go.nchu.edu.cn/?id=76"
 
     /** `space_category[category_id]`，本校所有空间共用 591 */
     private const val CATEGORY_ID = "591"
@@ -84,21 +84,17 @@ object LibrarySeatApi {
         val token = runCatching { RceApi.getLdapToken() }.getOrNull()?.takeIf { it.isNotBlank() }
             ?: return false
         Session.ldapToken = token
-        val request = Request.Builder()
-            .url(GATEWAY)
-            .header("User-Agent", MiniappApi.UA)
-            .header("Token", token)
-            .header("Version", Session.appVersion)
-            .header("DeviceID", deviceId)
-            .get()
-            .build()
         return try {
-            ApiClient.http.newCall(request).execute().use { resp ->
-                // 落地页是 SPA 的 index.html，内容没有意义，只关心 Cookie 有没有种上
-                resp.body?.string().orEmpty().length
-                Log.d(TAG, "gateway code=${resp.code} final=${resp.request.url} session=${hasSession()}")
-                hasSession()
-            }
+            // 手动跟随 302：Token 只发给 https 网关第一跳，落地到 http://lib-zw 时不带 Token
+            val resp = com.lanhang.lite.net.GatewayAuth.get(
+                startUrl = GATEWAY,
+                token = token,
+                version = Session.appVersion,
+                deviceId = deviceId,
+                ua = MiniappApi.UA,
+            )
+            Log.d(TAG, "gateway code=${resp.code} final=${resp.finalUrl} session=${hasSession()}")
+            hasSession()
         } catch (e: Exception) {
             Log.e(TAG, "gateway login failed", e)
             false

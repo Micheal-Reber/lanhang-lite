@@ -28,13 +28,17 @@
 ### 1.2 课表 miniapp：`http://miniapp.app.nchu.edu.cn`
 课表不是主 API，是独立「小程序」站点，须先经网关握手换会话：
 
-1. **握手**：`GET http://go.nchu.edu.cn/?id=78&state=/schedule`，带请求头：
+1. **握手**：`GET https://go.nchu.edu.cn/?id=78&state=/schedule`（**走 https**，go 网关支持 443；miniapp 不支持 443 仍 http），带请求头：
    - `Token` = ldapToken（步骤 1.1）
    - `Version` = `1.0.14`
    - `DeviceID` = ANDROID_ID
    - `User-Agent` = 完整 UA 指纹（见下）
    服务端 302 → `miniapp.app.nchu.edu.cn/api/auth?uid=...&signtext=...&redir=/schedule`
    （**signtext 由服务端生成，客户端不做签名**）→ 跟随后获得 miniapp 会话 Cookie（存入 `ApiClient` CookieJar）。
+   **安全约定（2026-12-28）**：带 `Token` 头的网关请求统一走 `net/GatewayAuth.kt`（`MiniappApi`、
+   `LibrarySeatApi` 已接入）——**手动跟随 302**，`Token`/`DeviceID` 只发 https 网关第一跳，
+   后续跳只带 UA（OkHttp 默认自动跟随跨域只剥 `Authorization`、不剥自定义 `Token` 头，会把
+   ldapToken 泄露给 http 落地页或伪造 302 的外站）；跳转 host 必须在 `*.nchu.edu.cn` 内。
 2. **取数**：`GET /api/common?method=GetSchedule&week=N`，带同一 UA。
    成功 `{"code":0,"msg":"ok","data":{...}}`（**成功码是 0，不是 10000**）。
    **关键坑（2026-10-22 实测）**：`GetSchedule` 返回的是**该周展开的课程集合**，不是全量课表——不带 `week` 参数=只返回当前周该上的课（当周不开的课根本不在里面，本地 `isWeekValid` 过滤变不出来）。官方 chunk_698.js 每次切周都重新请求 `GetSchedule&week=N`。必须按周请求、按周缓存。
@@ -150,7 +154,9 @@ NchuApp/1.0.14 NetType/WIFI MicroMessenger/8.0.47.2560
 - 列表 `POST /api/apps/all` body **`{"state":[0,1]}`**（**必须带 RCE 会话 Cookie**）→ `result.type1.apps` / `result.type2.apps` / `result.type2.types[].apps{id,name,description,home_page_url,logo_url,state,type,order_num}`；无会话时 `{"code":10108,"msg":"no login"}`
   - **实测（2026-10-25，60 个应用）**：`type1.apps` 与 `type2.apps` **都是空数组**，内容全在 `type2.types[]`（7 个分类，每组 1–20 个）。所以「基础应用 / 其他应用」两个分组永远不会出现，分类名取 **`type_name`**（不是 `name`）。
   - 字段命名不一致：`/apps/all` 用 `order_num`，`/apps/{id}` 用 **`orderNum`** → 模型两个都得认（`@SerializedName(alternate)`）。
-  - 落地页大量是**明文 http**（如 `http://go.nchu.edu.cn/?id=63&state=0014`），依赖清单里 `android:usesCleartextTraffic="true"`，去掉它会让所有 OA 应用打不开。
+  - 落地页有**明文 http**（如 `miniapp` / `m.app` / `lib-zw`），依赖清单里 `android:usesCleartextTraffic="true"`，去掉它会让这些应用打不开；
+    但 **`go.nchu.edu.cn` 一律升级 https**：`OaWebViewActivity` 的 `normalizeGatewayUrl` 会把 go 的 http 链接改 https，
+    且 `headersFor` 只在 https 请求附带 `Token`/`DeviceID`；主站 `RCESESSIONID` 同步进 WebView 时只写 `https://nginx-1...` 并加 `; Secure`（不扩散到 http 或根域）。
 - 单应用 `GET /api/apps/{id}` → `home_page_url`（下架的应用回非 10000）
 - 打开令牌 `GET /api/apps/getAppToken/{id}` → `{"code":10000,"result":"<token>"}`，**一次性**，每次打开都要重新取
 - **WebView 的 `Token` 头必须是新取的 `appToken`，不能用 `Session.ldapToken`**

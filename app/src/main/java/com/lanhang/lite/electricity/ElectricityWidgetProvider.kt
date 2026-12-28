@@ -157,7 +157,7 @@ class ElectricityWidgetProvider : AppWidgetProvider() {
     private fun openPendingIntent(context: Context): PendingIntent {
         val intent = OaWebViewActivity.intent(
             context = context,
-            url = "http://go.nchu.edu.cn/?id=18",
+            url = "https://go.nchu.edu.cn/?id=18",
             title = context.getString(R.string.widget_electricity_page_title),
             fetchAppId = APP_ID,
             refreshElectricity = true,

@@ -273,20 +273,26 @@ class OaWebViewActivity : AppCompatActivity() {
         settings.userAgentString = "$baseUa NchuApp/${Session.appVersion} NetType/$netType" +
             if (oaHost) " MicroMessenger/8.0.47.2560" else ""
 
-        // 同步 RCE 会话 Cookie 进 WebView（原版 syncCookie 行为）
+        // 同步会话 Cookie 进 WebView（原版 syncCookie 行为，收紧域与协议范围）：
+        // 1. 主站会话（RCESESSIONID / nginx-1 域）：只写 https 主 API 原域并加 `; Secure`，
+        //    不往 http、不往 nchu.edu.cn 根域、不往其它子域扩散 —— 否则校内任意一个子系统
+        //    （或一次 http 明文请求）都能拿到主站会话票。
+        // 2. 其它子系统自身会话（miniapp / lib-zw 等本身只支持 http 的站点）：保留按原域读写，
+        //    保证已有免登不被破坏；但同样去掉 http 根域 / http go 泛化，只在 https 下做跨域兜底。
         val cm = CookieManager.getInstance()
         cm.setAcceptCookie(true)
         com.lanhang.lite.net.ApiClient.allCookies().forEach { (domain, cookie) ->
-            setCookies(cm, "http://$domain", cookie)
-            setCookies(cm, "https://$domain", cookie)
-            // 学校的统一身份认证摊在多个子域上（`go.nchu.edu.cn` 才是改密码 / 改手机号那两页），
-            // 而 CookieJar 收上来的票大多是 host-only，跳过去一个都带不上 → 「身份鉴权失败」。
-            // 校内站点本来就在同一套 SSO 后面，这里补写一份到根域与 go 子域；只在校内域生效。
-            if (domain.endsWith("nchu.edu.cn")) {
-                setCookies(cm, "http://nchu.edu.cn", cookie)
-                setCookies(cm, "https://nchu.edu.cn", cookie)
-                setCookies(cm, "http://go.nchu.edu.cn", cookie)
-                setCookies(cm, "https://go.nchu.edu.cn", cookie)
+            val isMainSession = domain.equals("nginx-1.app.nchu.edu.cn", ignoreCase = true) ||
+                cookie.split(";").any { it.trim().startsWith("RCESESSIONID=") }
+            if (isMainSession) {
+                setCookies(cm, "https://nginx-1.app.nchu.edu.cn", cookie, secureOnly = true)
+            } else {
+                setCookies(cm, "http://$domain", cookie)
+                setCookies(cm, "https://$domain", cookie)
+                if (domain.endsWith("nchu.edu.cn")) {
+                    setCookies(cm, "https://nchu.edu.cn", cookie)
+                    setCookies(cm, "https://go.nchu.edu.cn", cookie)
+                }
             }
         }
         cm.flush()
@@ -461,7 +467,8 @@ class OaWebViewActivity : AppCompatActivity() {
                 // 每次跳转仅对校内站点带伪装头；跳往第三方站点时绝不泄露 Token/DeviceID 等请求头
                 val targetCampus = request.url.host.orEmpty().endsWith("nchu.edu.cn")
                 if (!targetCampus) return false
-                view.loadUrl(request.url.toString(), headers)
+                val target = normalizeGatewayUrl(request.url.toString())
+                view.loadUrl(target, headersFor(target))
                 return true
             }
 
@@ -486,7 +493,7 @@ class OaWebViewActivity : AppCompatActivity() {
             }
         }
 
-        startUrl = url
+        startUrl = normalizeGatewayUrl(url)
         // 兜底：极少数环境（无系统栏 / 不派发 inset）永远等不到回调，别让页面一直空白。
         // 800ms 比 doOnLayout 晚得多，正常路径永远走不到这里。
         binding.root.postDelayed({
@@ -509,7 +516,28 @@ class OaWebViewActivity : AppCompatActivity() {
     private fun startLoad() {
         if (pageLoaded || !layoutReady || !tokenReady || startUrl.isEmpty()) return
         pageLoaded = true
-        binding.webView.loadUrl(startUrl, headers)
+        val target = normalizeGatewayUrl(startUrl)
+        binding.webView.loadUrl(target, headersFor(target))
+    }
+
+    /** 网关 `go.nchu.edu.cn` 实测支持 HTTPS：http 链接统一升级为 https，保护随请求发出的 Token 头 */
+    private fun normalizeGatewayUrl(raw: String): String {
+        val uri = Uri.parse(raw)
+        if (uri.scheme.equals("http", ignoreCase = true) &&
+            uri.host.equals("go.nchu.edu.cn", ignoreCase = true)
+        ) {
+            return uri.buildUpon().scheme("https").build().toString()
+        }
+        return raw
+    }
+
+    /**
+     * Token / DeviceID 只在 HTTPS 请求里发送；目标仍是 http（如 miniapp / m.app 落地页）时剥掉，
+     * 防止首跳加密了、后续跳转或子链接又把 Token 明文带出去。
+     */
+    private fun headersFor(url: String): Map<String, String> {
+        if (url.startsWith("https://", ignoreCase = true)) return headers
+        return headers.filterKeys { it != "Token" && it != "DeviceID" }
     }
 
     /**
@@ -749,11 +777,12 @@ class OaWebViewActivity : AppCompatActivity() {
      * 名字里带分号的畸形 Cookie —— 第三方站点（学生邮箱这类）拿到畸形 Cookie 直接渲染成白板。
      * `ApiClient.allCookies()` 返回的正是拼好的整串，所以必须在这里拆开。
      */
-    private fun setCookies(cm: CookieManager, target: String, raw: String) {
+    private fun setCookies(cm: CookieManager, target: String, raw: String, secureOnly: Boolean = false) {
         raw.split(";").forEach { piece ->
             val item = piece.trim()
             if (item.contains('=') && !item.startsWith("=")) {
-                runCatching { cm.setCookie(target, item) }
+                val value = if (secureOnly) "$item; Secure" else item
+                runCatching { cm.setCookie(target, value) }
             }
         }
     }

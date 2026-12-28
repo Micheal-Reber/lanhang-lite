@@ -23,8 +23,8 @@ object ExamImport {
     /** 智慧教务（本科生）在 OA 应用列表里的 appId */
     const val APP_ID = "T3rwRtF_SrMp27ZALKT78g"
 
-    /** 入口地址：网关会带着 token 自动把用户送进 jsxsd 并完成 SSO */
-    const val ENTRY_URL = "http://go.nchu.edu.cn/?id=84"
+    /** 入口地址：网关会带着 token 自动把用户送进 jsxsd 并完成 SSO（走 https 保护 Token 头） */
+    const val ENTRY_URL = "https://go.nchu.edu.cn/?id=84"
 
     /** JS 桥的名字（只在考试导入模式注入） */
     const val BRIDGE_NAME = "LhExamImport"

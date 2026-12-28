@@ -500,9 +500,9 @@ class ImConversationsActivity : AppCompatActivity() {
     companion object {
         /**
          * 校园卡支付的落地页（官方 `MainActivity` 的加号菜单里直开这个地址）。
-         * 明文 http：清单里 `usesCleartextTraffic="true"` 是为这类地址保留的，别去掉。
+         * 网关本身支持 https：入口改走 https，避免 Token 头随首跳明文发出。
          */
-        private const val CAMPUS_CARD_URL = "http://go.nchu.edu.cn/?id=63&state=0018"
+        private const val CAMPUS_CARD_URL = "https://go.nchu.edu.cn/?id=63&state=0018"
 
         fun start(context: Context) {
             context.startActivity(Intent(context, ImConversationsActivity::class.java))
