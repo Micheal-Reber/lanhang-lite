@@ -482,6 +482,12 @@
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
 
+        <!-- 私信发图前预览 / 涂鸦 / 附言确认页：底部有留言输入框，adjustResize + ime inset -->
+        <activity
+            android:name=".im.ImImageEditActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+
         <!--
           聊天详情（2026-11-15，对齐官方 PrivateChatDetailActivity）：头像/名字 + 文件/图片/搜索
           + 添加新成员 + 免打扰 + 置顶 + 清除聊天记录。入口在聊天页顶栏「⋮」。

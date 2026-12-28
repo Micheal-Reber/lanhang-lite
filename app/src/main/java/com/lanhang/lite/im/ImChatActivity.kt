@@ -124,10 +124,31 @@ class ImChatActivity : AppCompatActivity() {
 
     private val onChanged: () -> Unit = { if (::binding.isInitialized) render() }
 
-    /** 图片选择：系统相册（Photo Picker，不需要读存储权限） */
+    /** 图片选择：系统相册（Photo Picker，不需要读存储权限）；选完先进入编辑确认页，不直接发 */
     private val imagePicker = registerForActivityResult(
         ActivityResultContracts.PickVisualMedia()
-    ) { uri -> if (uri != null) sendPickedImage(uri) }
+    ) { uri -> if (uri != null) openImageEditor(uri) }
+
+    /** 编辑确认页回调：点「发送」才发图；附言（留言）作为紧随图片的一条文本发出 */
+    private val imageEditLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode != Activity.RESULT_OK) return@registerForActivityResult
+        val data = result.data ?: return@registerForActivityResult
+        val caption = data.getStringExtra(ImImageEditActivity.EXTRA_CAPTION).orEmpty()
+        val editedPath = data.getStringExtra(ImImageEditActivity.EXTRA_RESULT_FILE)
+        if (!editedPath.isNullOrBlank()) {
+            sendLocalImageFile(File(editedPath), caption)
+        } else {
+            val uriStr = data.getStringExtra(ImImageEditActivity.EXTRA_ORIGINAL_URI)
+            if (!uriStr.isNullOrBlank()) sendPickedImage(Uri.parse(uriStr), caption)
+        }
+    }
+
+    private fun openImageEditor(uri: Uri) {
+        runCatching { imageEditLauncher.launch(ImImageEditActivity.intent(this, uri)) }
+            .onFailure { toast(getString(R.string.im_attach_failed)) }
+    }
 
     /**
      * 文件选择：SAF，**任意类型 + 可多选**（都不需要存储权限）。
@@ -825,7 +846,7 @@ class ImChatActivity : AppCompatActivity() {
      * 为什么不直接把 content uri 给 SDK：Photo Picker / SAF 给的是**临时读权限**，
      * 上传是异步的，进程被回收或授权失效后 SDK 再读就失败（表现为「图片发不出去」）。
      */
-    private fun sendPickedImage(uri: Uri) {
+    private fun sendPickedImage(uri: Uri, caption: String = "") {
         lifecycleScope.launch {
             val file = withContext(Dispatchers.IO) { copyToCache(uri) }
             if (file == null) {
@@ -833,7 +854,18 @@ class ImChatActivity : AppCompatActivity() {
                 return@launch
             }
             ImClient.sendImage(peerId, isGroup, Uri.fromFile(file))
+            if (caption.isNotBlank()) ImClient.sendText(peerId, isGroup, caption)
         }
+    }
+
+    /** 涂鸦合成后的本地文件已在 cache 中（可直接异步上传），直接发送；附言紧随图片后发出 */
+    private fun sendLocalImageFile(file: File, caption: String) {
+        if (!file.exists() || file.length() <= 0L) {
+            toast(getString(R.string.im_attach_failed))
+            return
+        }
+        ImClient.sendImage(peerId, isGroup, Uri.fromFile(file))
+        if (caption.isNotBlank()) ImClient.sendText(peerId, isGroup, caption)
     }
 
     /**
